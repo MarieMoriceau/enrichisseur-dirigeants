@@ -160,6 +160,17 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <span class="msg" id="xMsg"></span>
   </div>
 </div>
+<div class="card export" id="envoiPd">
+  <div><b>Envoyer dans Pipedrive</b> <span class="msg">écrit directement dans Pipedrive tout ce qui est validé (sociétés, contacts, partis). On regarde d'abord l'aperçu, puis on envoie les 50 premières opérations, puis le reste. Les suppressions sont confirmées à part.</span></div>
+  <div class="actions" style="margin-top:8px">
+    <button class="btn primary" id="epApercu" type="button">Préparer l'aperçu</button>
+    <button class="btn ghost" id="epEssai" type="button" hidden>Envoyer les 50 premières</button>
+    <button class="btn ghost" id="epTout" type="button" hidden>Envoyer tout le reste</button>
+    <button class="btn ghost" id="epSuppr" type="button" hidden>Supprimer…</button>
+    <span class="msg" id="epMsg"></span>
+  </div>
+  <div id="epVue"></div>
+</div>
 <div class="card export" id="exportPd">
   <div><b>Export Pipedrive</b> <span class="msg">les mêmes données au format d'import Pipedrive (mise à jour par l'ID Pipedrive) ; un onglet à importer à la fois, dans l'ordre du Lisez-moi</span></div>
   <div class="actions" style="margin-top:8px">
@@ -1081,6 +1092,56 @@ async function suivreExport() {
       + ((r.sautees || []).length ? ` Fiches illisibles, absentes du fichier : ${r.sautees.join(", ")}.` : "");
   }
 }
+// Envoi direct dans Pipedrive (01/12) : aperçu (tâche de fond) → 50 premières → reste ; suppressions confirmées à part
+const TYPES_PD = {org_maj: "organisations mises à jour", org_creer: "organisations créées", pers_creer: "personnes créées",
+  pers_maj: "personnes mises à jour", pers_detacher: "personnes parties détachées", parti_maj: "partis rattachés à leur nouvelle société",
+  pers_supprimer: "personnes supprimées", org_supprimer: "organisations supprimées"};
+let epMinuteur = null, epEssaiFait = false;
+function epMessage(t, err) { $("#epMsg").className = "msg" + (err ? " err" : ""); $("#epMsg").textContent = t; }
+function epDessiner(v) {
+  const liste = o => Object.entries(o || {}).map(([k, x]) => `<b>${esc(k)}</b> : ${esc(String(x ?? ""))}`).join("<br>") || "—";
+  $("#epVue").innerHTML = !v ? "" : `
+    <p class="note"><b>${v.operations}</b> opération(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_PD[k] || k}`).join(", ") || "aucune"}.
+      ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyée(s) à l'identique, laissées de côté.` : ""}
+      ${v.champs_absents.length ? `<br>Champs introuvables dans Pipedrive, non remplis : ${esc(v.champs_absents.join(", "))}.` : ""}
+      ${v.suppressions.length ? `<br><b>${v.suppressions.length} suppression(s)</b> en attente, à confirmer à part.` : ""}</p>
+    ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premières : ce qui change dans Pipedrive</summary>
+    <div class="tab-wrap"><table><thead><tr><th>Fiche</th><th>Aujourd'hui dans Pipedrive</th><th>Après l'envoi</th></tr></thead><tbody>
+    ${v.detail.map(d => `<tr><td><b>${esc(d.libelle)}</b><br><small>${esc(TYPES_PD[d.type] || d.type)}</small>${d.notes.length ? `<br><small class="err">${esc(d.notes.join(" ; "))}</small>` : ""}</td>
+      <td><small>${liste(d.avant)}</small></td><td><small>${liste(d.apres)}</small></td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
+  $("#epEssai").hidden = !v || !v.operations || epEssaiFait;
+  $("#epTout").hidden = !v || !v.operations || !epEssaiFait;
+  $("#epSuppr").hidden = !v || !v.suppressions.length;
+  $("#epSuppr").onclick = async () => {
+    if (!confirm(`Supprimer dans Pipedrive :\n${v.suppressions.map(s => "  " + s.libelle).join("\n")}\n\nElles passent dans la corbeille Pipedrive (récupérables 30 jours).`)) return;
+    lancerEnvoi({lot: "suppressions", confirmer: true});
+  };
+}
+async function epSuivre() {
+  let e; try { e = await api("/v3/validation/api/pipedrive/etat"); } catch (er) { return; }
+  if (e.actif) {
+    epMessage(e.total ? `${e.phase} : ${e.fait} / ${e.total}…` : `${e.phase}…`);
+    ["#epApercu", "#epEssai", "#epTout", "#epSuppr"].forEach(b => $(b).disabled = true);
+    epMinuteur = setTimeout(epSuivre, 4000); return;
+  }
+  ["#epApercu", "#epEssai", "#epTout", "#epSuppr"].forEach(b => $(b).disabled = false);
+  epEssaiFait = !!e.essai_fait;
+  if (e.erreurs.length) epMessage(`${e.phase} · ${e.erreurs.length} erreur(s) : ${e.erreurs.slice(0, 5).join(" ; ")}`, true);
+  else if (e.fin) epMessage(`Envoi terminé : ${e.fait} opération(s). Préparez un nouvel aperçu pour la suite.`);
+  else if (e.apercu) epMessage("Aperçu prêt : vérifiez le tableau avant d'envoyer.");
+  epDessiner(e.apercu);
+}
+async function lancerEnvoi(corps) {
+  try { await api("/v3/validation/api/pipedrive/envoyer", corps); if (corps.lot === "essai") epEssaiFait = true; epSuivre(); }
+  catch (e) { epMessage(e.message, true); }
+}
+$("#epApercu").onclick = async () => {
+  try { await api("/v3/validation/api/pipedrive/apercu", {}); epMessage("Aperçu en préparation (quelques minutes)…"); epSuivre(); }
+  catch (e) { epMessage(e.message, true); }
+};
+$("#epEssai").onclick = () => confirm("Envoyer dans Pipedrive les 50 premières opérations montrées dans le tableau ?") && lancerEnvoi({lot: "essai"});
+$("#epTout").onclick = () => confirm("Envoyer dans Pipedrive toutes les opérations de l'aperçu ?") && lancerEnvoi({lot: "tout"});
+epSuivre();
 function suivrePipedrive(e) {
   const sel = $("#xpOnglet");
   if (!sel.options.length && (e.onglets_pipedrive || []).length)
