@@ -27,14 +27,14 @@
   --ok:#6FCF9C; --ok-soft:#173226; --warn:#E5B45C; --warn-soft:#352812; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
 a{color:var(--tag-ink)}
 .band{background:var(--violet);color:#fff;border-bottom:4px solid var(--rouge)}
 .band-in{padding:20px clamp(16px,3vw,40px) 22px;display:flex;align-items:center;gap:20px}
 .logo{width:42px;height:auto;flex:none}
-.eyebrow{font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--bleu)}
+.eyebrow{font-size:14px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--bleu)}
 h1{font-family:var(--display);font-weight:700;font-size:clamp(24px,3.6vw,32px);line-height:1.1;margin:2px 0 4px}
-.sub{color:#D9D0E0;margin:0;font-size:14px}
+.sub{color:#D9D0E0;margin:0;font-size:15.5px}
 .sub a{color:#D9D0E0}
 .wrap{padding:22px clamp(16px,3vw,40px) 56px;display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px;align-items:start}
 @media (max-width:900px){.wrap{grid-template-columns:1fr}}
@@ -44,7 +44,7 @@ h1{font-family:var(--display);font-weight:700;font-size:clamp(24px,3.6vw,32px);l
 .filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .filtres button{font:500 12.5px var(--body);border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 10px;cursor:pointer}
 .filtres button[aria-pressed=true]{background:var(--violet);border-color:var(--violet);color:#fff}
-.filtres button.file{font-size:13.5px;padding:6px 14px;font-weight:700;color:var(--ink);border-color:var(--violet)}
+.filtres button.file{font-size:15px;padding:6px 14px;font-weight:700;color:var(--ink);border-color:var(--violet)}
 .filtres button.file[aria-pressed=true]{color:#fff}
 input[type=search],input[type=text],select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:100%}
 .items{overflow:auto;margin-top:10px;border-top:1px solid var(--line)}
@@ -52,91 +52,91 @@ input[type=search],input[type=text],select{font:inherit;padding:8px 10px;border:
 .item:hover{background:var(--tag)}
 .item[aria-current=true]{background:var(--tag);box-shadow:inset 3px 0 0 var(--rouge)}
 .item b{font-weight:500;display:block}
-.item small{color:var(--muted);font-size:12px}
-.pill{font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:4px;background:var(--tag);color:var(--tag-ink);white-space:nowrap;display:inline-block}
+.item small{color:var(--muted);font-size:14px}
+.pill{font-size:13px;font-weight:500;padding:2px 8px;border-radius:4px;background:var(--tag);color:var(--tag-ink);white-space:nowrap;display:inline-block}
 .pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.ko{background:var(--accent-soft);color:var(--accent)} .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .vide{color:var(--muted);padding:30px 10px;text-align:center}
 .tete{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
 .tete h2{font-family:var(--display);font-weight:600;font-size:26px;margin:0}
-.tete .meta{color:var(--muted);font-size:13px}
+.tete .meta{color:var(--muted);font-size:15px}
 .etapes{display:flex;gap:6px;margin-bottom:16px}
 .etapes button{font:500 14px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:8px 14px;cursor:pointer}
 .etapes button[aria-pressed=true]{border-color:var(--violet);box-shadow:inset 0 -3px 0 var(--rouge)}
 .etapes button:disabled{opacity:.45;cursor:not-allowed}
-.etapes .num{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:1px 6px;border-radius:4px;margin-right:6px}
+.etapes .num{font-size:13px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:1px 6px;border-radius:4px;margin-right:6px}
 h3{font-family:var(--display);font-weight:600;font-size:18px;margin:18px 0 8px}
-.reco{background:var(--tag);border-radius:8px;padding:12px 14px;font-size:14px}
+.reco{background:var(--tag);border-radius:8px;padding:12px 14px;font-size:15.5px}
 .reco b{font-weight:500}
 .adresses{display:grid;gap:6px}
 .adr{display:grid;grid-template-columns:auto 140px 1fr auto;gap:10px;align-items:start;border:1px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer}
 .adr:has(input:checked){border-color:var(--violet);background:var(--tag)}
 .adr input[type=radio]{margin-top:4px;accent-color:var(--violet)}
-.adr .src{font-weight:500;font-size:13px;color:var(--muted)}
-.adr .txt{font-size:14.5px}
-.adr .txt small{display:block;color:var(--muted);font-size:12px}
+.adr .src{font-weight:500;font-size:15px;color:var(--muted)}
+.adr .txt{font-size:16px}
+.adr .txt small{display:block;color:var(--muted);font-size:14px}
 .adr.absente{opacity:.55;cursor:default}
 .adr input[type=text]{padding:6px 9px}
 .faits{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .fait{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.fait span{display:block;font-size:12px;color:var(--muted)}
+.fait span{display:block;font-size:14px;color:var(--muted)}
 .fait b{font-family:var(--display);font-size:22px;font-weight:600;line-height:1.2}
-.fait p{margin:4px 0 0;font-size:13px}
-.lien{font:inherit;font-size:13px;background:none;border:0;padding:0;color:var(--tag-ink);text-decoration:underline;cursor:pointer}
+.fait p{margin:4px 0 0;font-size:15px}
+.lien{font:inherit;font-size:15px;background:none;border:0;padding:0;color:var(--tag-ink);text-decoration:underline;cursor:pointer}
 .btn{font:500 14px var(--body);border:0;border-radius:6px;padding:10px 16px;cursor:pointer}
 .btn.primary{background:var(--violet);color:#fff}.btn.primary:hover{background:var(--rouge)}
 .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
 .btn:disabled{opacity:.5;cursor:wait}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;align-items:center}
-.msg{font-size:13.5px;color:var(--muted)}
+.msg{font-size:15px;color:var(--muted)}
 .msg.err{color:var(--accent)}
 .tab-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:14px;border-bottom:1px solid var(--line);padding:6px 8px}
 td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
-td small{display:block;color:var(--muted);font-size:12px}
-td select{width:auto;padding:5px 8px;font-size:13px}
+td small{display:block;color:var(--muted);font-size:14px}
+td select{width:auto;padding:5px 8px;font-size:15px}
 tr.parti td{background:var(--accent-soft)}
 table.saisie{min-width:980px}
 table.saisie td{vertical-align:top}
 table.saisie td:first-child{min-width:230px}
-.edit{width:100%;font:inherit;font-size:13.5px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.edit{width:100%;font:inherit;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
 select.edit{padding:6px 6px;min-width:150px}
 .edit.modif{border-color:var(--warn);background:var(--warn-soft)}
 textarea.edit{resize:vertical;min-width:220px;line-height:1.35;field-sizing:content}
 .edit:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.lien-li{font-size:12px;margin-left:4px}
+.lien-li{font-size:14px;margin-left:4px}
 tr.pret td{background:var(--ok-soft)}
 tr.ecarte td{opacity:.55}
-.lot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}.lot label{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}
+.lot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}.lot label{display:flex;gap:6px;align-items:center;font-size:15.5px;cursor:pointer}
 input.sel{width:17px;height:17px;margin:0 8px 0 0;vertical-align:-3px;cursor:pointer}
 .partis .ligne-partis{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.partis table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:12px}
-.partis th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px}
+.partis table{width:100%;border-collapse:collapse;font-size:15px;margin-top:12px}
+.partis th{text-align:left;font-weight:500;color:var(--muted);font-size:14px;border-bottom:1px solid var(--line);padding:6px 8px}
 .partis td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
-.partis td small{display:block;color:var(--muted);font-size:12px}
+.partis td small{display:block;color:var(--muted);font-size:14px}
 .partis input.edit{width:100%;min-width:150px}
-.partis .alerte-mini{color:#7A4B00;background:#FFF4E0;border-radius:4px;padding:1px 6px;font-size:12px;display:inline-block;margin-top:3px}
+.partis .alerte-mini{color:#7A4B00;background:#FFF4E0;border-radius:4px;padding:1px 6px;font-size:14px;display:inline-block;margin-top:3px}
 .partis tr.fait td{opacity:.55}
 .partis .tab-wrap{overflow-x:auto}
 
-.alerte{background:#FFF4E0;color:#7A4B00;border-radius:6px;padding:9px 12px;margin:0 0 12px;font-size:14px}
+.alerte{background:#FFF4E0;color:#7A4B00;border-radius:6px;padding:9px 12px;margin:0 0 12px;font-size:15.5px}
 .alerte.ko{background:var(--accent-soft, #F7E3E4);color:var(--accent, #B90009)}
 .ecart{border:1px solid var(--line);border-left:4px solid var(--rouge, #B90009);border-radius:8px;padding:14px 16px;margin-top:14px}
 .ecart h3{margin-top:0}
 .choix-ecart{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .choix-ecart label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:6px;padding:8px 10px;cursor:pointer}
 .choix-ecart label:has(input:checked){border-color:var(--violet, #3C214B);background:var(--tag, #E8EFF4)}
-.choix-ecart small{display:block;color:var(--muted);font-size:12.5px}
-.motifs{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 8px;font-size:14px}
+.choix-ecart small{display:block;color:var(--muted);font-size:14px}
+.motifs{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 8px;font-size:15.5px}
 .motifs label{display:flex;gap:6px;align-items:center;cursor:pointer}
 #motifLibre,#repreneur{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px}
 @media (max-width:720px){.choix-ecart{grid-template-columns:1fr}}
 .boutons{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.boutons .btn{padding:6px 10px;font-size:13px}
-.legende{font-size:12.5px;color:var(--muted);margin:4px 0 8px}
+.boutons .btn{padding:6px 10px;font-size:15px}
+.legende{font-size:14px;color:var(--muted);margin:4px 0 8px}
 .legende i{display:inline-block;width:10px;height:10px;border:1px solid var(--warn);background:var(--warn-soft);border-radius:2px;margin-right:4px;vertical-align:-1px}
 .export{margin:18px clamp(16px,3vw,40px) 0;padding:12px 16px}
-.note{font-size:13px;color:var(--muted);background:var(--tag);border-radius:6px;padding:8px 10px;margin-top:10px}
+.note{font-size:15px;color:var(--muted);background:var(--tag);border-radius:6px;padding:8px 10px;margin-top:10px}
 input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 </head>
@@ -199,12 +199,12 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <div class="filtres" id="filtres" role="group" aria-label="Filtrer par étape"></div>
     <select id="qui" aria-label="Négociateur" style="margin-bottom:8px"><option value="">Tous les négos</option></select>
     <select id="fichier" aria-label="Fichier lancé" style="margin-bottom:8px;width:100%"><option value="">Tous les fichiers</option></select>
-    <a class="btn ghost" id="phoning" hidden style="display:block;text-align:center;margin:0 0 8px;font-size:13px">📞 Liste de phoning de ce fichier (Excel)</a>
-    <button class="btn ghost" id="profils" hidden style="display:block;width:100%;text-align:center;margin:0 0 4px;font-size:13px">🔎 Lire les profils LinkedIn restants</button>
-    <div class="msg" id="profilsMsg" style="font-size:12px;margin:0 0 8px"></div>
-    <button class="btn ghost" id="relCorr" hidden style="display:block;width:100%;text-align:center;margin:0 0 4px;font-size:13px"
+    <a class="btn ghost" id="phoning" hidden style="display:block;text-align:center;margin:0 0 8px;font-size:15px">📞 Liste de phoning de ce fichier (Excel)</a>
+    <button class="btn ghost" id="profils" hidden style="display:block;width:100%;text-align:center;margin:0 0 4px;font-size:15px">🔎 Lire les profils LinkedIn restants</button>
+    <div class="msg" id="profilsMsg" style="font-size:14px;margin:0 0 8px"></div>
+    <button class="btn ghost" id="relCorr" hidden style="display:block;width:100%;text-align:center;margin:0 0 4px;font-size:15px"
             title="Nouvelle recherche des dirigeants sur la page LinkedIn que vous avez corrigée (compte LinkedIn de Marie, 50 par clic)"></button>
-    <div class="msg" id="relCorrMsg" style="font-size:12px;margin:0 0 8px"></div>
+    <div class="msg" id="relCorrMsg" style="font-size:14px;margin:0 0 8px"></div>
     <select id="tri" aria-label="Ordre de la liste" style="margin-bottom:8px;width:100%"><option value="alpha">Ordre alphabétique (repérer les doublons)</option><option value="date">Les plus récentes d'abord</option></select>
     <input type="search" id="cherche" placeholder="Chercher une société, un SIREN, un lancement…" aria-label="Chercher">
     <div class="items" id="items"><div class="vide">Chargement de la mémoire Notion…</div></div>
@@ -405,11 +405,11 @@ function dessinerDetail() {
   $("#detail").innerHTML = `
     <div class="tete">
       <h2>${esc(info.nom)}</h2>
-      <button class="lien" id="corrNom" type="button" style="font-size:13px">Corriger le nom</button>
+      <button class="lien" id="corrNom" type="button" style="font-size:15px">Corriger le nom</button>
       <span id="panNom" hidden style="display:inline-flex;gap:6px;align-items:center">
         <input type="text" id="nouveauNom" value="${esc(info.nom)}" aria-label="Nom corrigé" style="min-width:240px">
-        <button class="btn primary" id="okNom" type="button" style="padding:6px 10px;font-size:13px">Enregistrer</button>
-        <button class="btn ghost" id="annNom" type="button" style="padding:6px 10px;font-size:13px">Annuler</button></span>
+        <button class="btn primary" id="okNom" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
+        <button class="btn ghost" id="annNom" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></span>
       <span class="pill ${PILL[info.validation]}">${esc(lib(info.validation))}</span>
       <span class="meta">${[d.domaine ? `<a href="https://${esc(d.domaine)}" target="_blank" rel="noopener">${esc(d.domaine)}</a>` : "",
         /^\d{9}$/.test(info.siren || "") ? `SIREN <a href="https://www.pappers.fr/entreprise/${info.siren}" target="_blank" rel="noopener">${info.siren}</a>` : "SIREN —",
@@ -425,13 +425,13 @@ function dessinerDetail() {
           ? `<a href="${esc(d.linkedin)}" target="_blank" rel="noopener"><b>${esc(d.nom_linkedin || d.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\/company\//, ""))}</b></a>
              (${esc([d.source_linkedin, d.effectif_linkedin ? d.effectif_linkedin + " salariés" : "", (d.adresse_linkedin || "").split(",").slice(-3, -2).join("").trim() || d.adresse_linkedin].filter(Boolean).join(" · "))})`
           : `<b>aucune</b> (pas de recherche de dirigeants possible)`}
-      · <button class="lien" id="corrLi" type="button" style="font-size:13px">${d.linkedin_corrige ? "changer" : d.linkedin ? "corriger" : "ajouter la page"}</button>
+      · <button class="lien" id="corrLi" type="button" style="font-size:15px">${d.linkedin_corrige ? "changer" : d.linkedin ? "corriger" : "ajouter la page"}</button>
       <span id="panLi" hidden style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:6px">
         <input type="url" id="nouvelleLi" value="${esc(d.linkedin_corrige === "aucune" ? "" : d.linkedin_corrige || "")}" placeholder="https://www.linkedin.com/company/…" aria-label="Page LinkedIn de la société" style="min-width:340px;margin:0">
-        <button class="btn primary" id="okLi" type="button" style="padding:6px 10px;font-size:13px">Enregistrer</button>
-        ${d.linkedin_corrige !== "aucune" ? `<button class="btn ghost" id="pasLi" type="button" style="padding:6px 10px;font-size:13px" title="La page affichée n'est pas la bonne et la société n'en a pas : elle sera écartée à la relance">La société n'a pas de page</button>` : ""}
-        ${d.linkedin_corrige ? `<button class="btn ghost" id="razLi" type="button" style="padding:6px 10px;font-size:13px">Retirer la correction</button>` : ""}
-        <button class="btn ghost" id="annLi" type="button" style="padding:6px 10px;font-size:13px">Annuler</button></span>
+        <button class="btn primary" id="okLi" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
+        ${d.linkedin_corrige !== "aucune" ? `<button class="btn ghost" id="pasLi" type="button" style="padding:6px 10px;font-size:15px" title="La page affichée n'est pas la bonne et la société n'en a pas : elle sera écartée à la relance">La société n'a pas de page</button>` : ""}
+        ${d.linkedin_corrige ? `<button class="btn ghost" id="razLi" type="button" style="padding:6px 10px;font-size:15px">Retirer la correction</button>` : ""}
+        <button class="btn ghost" id="annLi" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></span>
     </div>
     <div class="etapes" role="group" aria-label="Étapes">
       <button data-e="societe" aria-pressed="${ecran === "societe"}"><span class="num">1</span>Société</button>
@@ -521,11 +521,11 @@ function ecranSociete() {
       <div class="fait"><span>Domiciliation</span><b style="font-size:17px">${esc(d.verdict_domiciliation || "—")}</b>
         <p>${esc(d.raison_domiciliation || "")}${d.mention_domiciliation ? "<br>Mention sur le site : " + esc(d.mention_domiciliation) : ""}</p></div>
       <div class="fait"><span>INSEE</span><b style="font-size:17px">${esc(d.raison_sociale || "—")}</b>
-        <p>Siège : ${esc(d.siege_insee || "—")}<br>${d.naf ? "<b style=\"font-size:14px\">" + esc(d.activite || d.secteur || "") + " (" + esc(d.naf) + ")</b>" : ""}${d.activite && d.secteur ? "<br><small>Section : " + esc(d.secteur) + "</small>" : ""}</p></div>
+        <p>Siège : ${esc(d.siege_insee || "—")}<br>${d.naf ? "<b style=\"font-size:15.5px\">" + esc(d.activite || d.secteur || "") + " (" + esc(d.naf) + ")</b>" : ""}${d.activite && d.secteur ? "<br><small>Section : " + esc(d.secteur) + "</small>" : ""}</p></div>
       <div class="fait" id="carteQuali"><span>Base quali</span><p class="msg">Lecture du CRM…</p></div>
       <div class="fait"><span>Début de bail</span>
         <div style="margin:6px 0"><input type="date" id="valBail" value="${esc(info.debut_bail || "")}" aria-label="Date de début de bail"></div>
-        <button class="btn ghost" id="okBail" type="button" style="padding:6px 10px;font-size:13px">Enregistrer</button>
+        <button class="btn ghost" id="okBail" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
         <p class="msg" id="msgBail">${info.debut_bail ? esc(info.source_bail || "") : "à remplir quand vous avez l'info"}</p></div>
       <div class="fait" id="carteSiren"><span>SIREN</span><b style="font-size:17px">${esc(info.siren || "—")}</b>
         ${/^\d{9}$/.test(info.siren || "") ? `<p style="margin:4px 0"><a href="https://www.pappers.fr/entreprise/${info.siren}" target="_blank" rel="noopener">Voir sur Pappers ↗</a></p>` : ""}
@@ -533,8 +533,8 @@ function ecranSociete() {
         <p>${info.siren && !d.raison_sociale ? `<button class="lien" id="relireSiren" type="button">Relire la fiche INSEE</button><br>` : ""}<button class="lien" id="corrSiren" type="button">${info.siren ? "Corriger le SIREN" : "Ajouter le SIREN"}</button></p>
         <div id="panSiren" hidden>
           <input type="text" id="nouveauSiren" inputmode="numeric" maxlength="11" placeholder="9 chiffres" aria-label="Nouveau SIREN" style="margin:6px 0">
-          <div style="display:flex;gap:6px"><button class="btn primary" id="okSiren" type="button" style="padding:6px 10px;font-size:13px">Vérifier et enregistrer</button>
-          <button class="btn ghost" id="annSiren" type="button" style="padding:6px 10px;font-size:13px">Annuler</button></div>
+          <div style="display:flex;gap:6px"><button class="btn primary" id="okSiren" type="button" style="padding:6px 10px;font-size:15px">Vérifier et enregistrer</button>
+          <button class="btn ghost" id="annSiren" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
           <p class="msg" id="msgSiren"></p>
         </div></div>
       <div class="fait" id="carteLi"><span>Page LinkedIn</span>
@@ -542,25 +542,25 @@ function ecranSociete() {
           ? `<b style="font-size:17px">aucune</b><p style="margin:4px 0">confirmé à la main : prise en compte à la prochaine relance</p>
              ${d.linkedin ? `<p style="margin:0"><small>écartée : ${esc(d.nom_linkedin || d.linkedin)}</small></p>` : ""}`
           : d.linkedin_corrige
-          ? `<b style="font-size:15px"><a href="${esc(d.linkedin_corrige)}" target="_blank" rel="noopener">${esc(d.linkedin_corrige.replace(/^https:\/\/www\.linkedin\.com\/(company\/)?/, "").replace(/\/$/, ""))} ↗</a></b>
+          ? `<b style="font-size:16px"><a href="${esc(d.linkedin_corrige)}" target="_blank" rel="noopener">${esc(d.linkedin_corrige.replace(/^https:\/\/www\.linkedin\.com\/(company\/)?/, "").replace(/\/$/, ""))} ↗</a></b>
              <p style="margin:4px 0"><b>corrigée</b> : prise en compte à la prochaine relance</p>
              ${d.linkedin ? `<p style="margin:0"><small>avant : ${esc(d.nom_linkedin || d.linkedin)}</small></p>` : ""}`
           : d.linkedin
-            ? `<b style="font-size:15px"><a href="${esc(d.linkedin)}" target="_blank" rel="noopener">${esc(d.nom_linkedin || d.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\/company\//, ""))} ↗</a></b>
+            ? `<b style="font-size:16px"><a href="${esc(d.linkedin)}" target="_blank" rel="noopener">${esc(d.nom_linkedin || d.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\/company\//, ""))} ↗</a></b>
                <p style="margin:4px 0">${esc([d.source_linkedin, d.effectif_linkedin ? d.effectif_linkedin + " salariés" : "", d.adresse_linkedin].filter(Boolean).join(" · "))}</p>
                ${d.controle_linkedin ? `<p style="margin:0"><small>${esc(d.controle_linkedin)}</small></p>` : ""}`
             : `<b style="font-size:17px">—</b><p style="margin:4px 0">aucune page trouvée : pas de recherche de dirigeants possible</p>`}
         </div>
       <div class="fait"><span>Flexoffice</span>
-        <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px;cursor:pointer">
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:16px;cursor:pointer">
           <input type="checkbox" id="valFlex" ${info.flexoffice ? "checked" : ""} style="width:18px;height:18px"> en bureau flexible</label>
         <div id="flexOp">${info.operateur_flex && info.operateur_flex !== "(aucun)" ? `<p style="margin:0"><b>${esc(info.operateur_flex.replace("(probable)", ""))}</b>${info.operateur_flex.includes("(probable)") && !info.flexoffice ? `<br><small>centre de l'opérateur à la même adresse (SIRENE) : cochez pour confirmer</small>` : ""}</p>` : `<p style="margin:0"><small>opérateur : lecture SIRENE…</small></p>`}</div>
-        <div style="margin-top:8px"><button class="lien" id="ouvrirOp" type="button" style="font-size:12px">Saisir l'opérateur</button></div>
+        <div style="margin-top:8px"><button class="lien" id="ouvrirOp" type="button" style="font-size:14px">Saisir l'opérateur</button></div>
         <div id="panOp" hidden style="margin-top:6px">
           <input type="text" id="saisieOp" list="listeOps" placeholder="ex. Morning" aria-label="Opérateur de flex" style="margin:0 0 6px">
           <datalist id="listeOps"></datalist>
-          <div style="display:flex;gap:6px"><button class="btn primary" id="okOp" type="button" style="padding:6px 10px;font-size:13px">Enregistrer</button>
-          <button class="btn ghost" id="annOp" type="button" style="padding:6px 10px;font-size:13px">Annuler</button></div>
+          <div style="display:flex;gap:6px"><button class="btn primary" id="okOp" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
+          <button class="btn ghost" id="annOp" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
           <p class="msg" id="msgOp"></p>
         </div>
         <p class="msg" id="msgFlex"></p></div>
@@ -589,7 +589,7 @@ function ecranSociete() {
     const r = document.querySelector('input[name=adr]:checked');
     return !r ? "" : r.value === "Saisie" ? ($("#saisie").value || "") : (r.dataset.a || "");
   };
-  const lienFlex = (txt, id) => ` · <button class="lien" id="${id}" type="button" style="font-size:12px">${txt}</button>`;
+  const lienFlex = (txt, id) => ` · <button class="lien" id="${id}" type="button" style="font-size:14px">${txt}</button>`;
   const brancherFlex = () => {
     if ($("#retirerOp")) $("#retirerOp").onclick = () => decisionFlex(true);
     if ($("#retablirOp")) $("#retablirOp").onclick = () => decisionFlex(false);
@@ -810,7 +810,7 @@ async function chargerQuali(page) {
   const note = q.retenue && q.retenue !== q.crm ? `modifiée ici · CRM : ${esc(q.crm || "vide")}`
     : q.id_pipedrive ? `fiche Pipedrive ${esc(q.id_pipedrive)}` : "pas de fiche CRM connue";
   c.innerHTML = `<span>Base quali</span><div style="margin:6px 0">${champ}</div>
-    <button class="btn ghost" id="okQuali" type="button" style="padding:6px 10px;font-size:13px">Enregistrer</button>
+    <button class="btn ghost" id="okQuali" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
     <p class="msg" id="msgQuali">${note}${q.champ_trouve === false && q.id_pipedrive ? " · champ « Base quali » introuvable dans Pipedrive" : ""}</p>`;
   $("#okQuali").onclick = async () => {
     $("#okQuali").disabled = true;
