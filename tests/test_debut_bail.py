@@ -57,7 +57,7 @@ def test_lecture_case():
 def test_flexoffice_fichier(monkeypatch):
     c, ecrit, _ = _client(monkeypatch)
     pages = []
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "a", "nom": "A", "lancement": "locataires_flex_paris (suite 1/2)", "flexoffice": False},
                 {"page": "b", "nom": "B", "lancement": "autre ; locataires_flex_paris (suite 2/2)", "flexoffice": True},
                 {"page": "c", "nom": "C", "lancement": "locataires_flex_paris_bis", "flexoffice": False}]

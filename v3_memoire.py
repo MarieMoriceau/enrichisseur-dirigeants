@@ -54,7 +54,17 @@ def _val(p, nom):
 
 async def _req(c, methode, url, **kw):
     """Toutes les requêtes Notion de l'enrichisseur passent ici : débit partagé par tout le serveur (notion_debit)."""
-    return await DEBIT.requete(c, methode, url, headers=_h("json" in kw), **kw)
+    r = await DEBIT.requete(c, methode, url, headers=_h("json" in kw), **kw)
+    if APRES_ECRITURE and methode in ("POST", "PATCH") and "/v1/pages" in url and getattr(r, "status_code", 0) == 200:
+        for f in APRES_ECRITURE:                         # tient à jour la lecture partagée de l'écran de validation
+            try:
+                f(r.json())
+            except Exception:
+                pass
+    return r
+
+
+APRES_ECRITURE: list = []          # fonctions appelées avec chaque page Notion créée ou modifiée (01/12/2026)
 
 
 async def index(journal, tout: bool = False) -> list:
