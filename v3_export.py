@@ -141,7 +141,7 @@ def _tables(socs: list) -> dict:
             s.get("debut_bail", ""), "oui" if s.get("flexoffice") else "",
             (s.get("operateur_flex") or "").replace("(aucun)", "").replace(" (probable)" if s.get("flexoffice") else "(probable)",
                                                     "" if s.get("flexoffice") else "(à confirmer)").strip(),
-            d.get("id", ""), _date(s["validee"])], _adresse=s["adresse_retenue"]))
+            d.get("id", ""), _date(s["validee"])], _adresse=s["adresse_retenue"], _page=s["page"]))
 
     # ── contacts (nouveaux validés par les négos)
     t["new"], t["exist"] = [], []
@@ -163,7 +163,8 @@ def _tables(socs: list) -> dict:
                       f.get("linkedin", ""), domaine_de[s["page"]], s["nom"]]
             societe_ok = "oui" if s["validation"] in ("Société validée", "Contacts validés") else "non (adresse pas encore validée)"
             saisies = ", ".join(e.get("modifie", []))
-            extra = {"_nom_complet": nom_complet or f"{prenom} {nom}".strip(), "_org_id": (s["data"] or {}).get("id", "")}
+            extra = {"_nom_complet": nom_complet or f"{prenom} {nom}".strip(), "_org_id": (s["data"] or {}).get("id", ""),
+                     "_page": s["page"], "_cle": cle}
             if e.get("action") == "existant":
                 a = dec_a.get(str(e.get("fiche_existante")), {})
                 t["exist"].append(_ligne(H_EXIST, commun + [
@@ -187,7 +188,8 @@ def _tables(socs: list) -> dict:
                 x.get("action", ""), prenom, nom, x.get("email") or p.get("email", ""), x.get("telephone") or p.get("telephone", ""),
                 x.get("fonction") or p.get("fonction", ""), x.get("role") or p.get("role", ""), x.get("linkedin") or p.get("linkedin", ""),
                 domaine_de[s["page"]], s["nom"], x.get("id", ""), x.get("statut") or p.get("statut", ""), p.get("detail", ""),
-                _date(x.get("le") or s["validee"]), "non"], _nom_complet=nom_complet, _org_id=(s["data"] or {}).get("id", "")))
+                _date(x.get("le") or s["validee"]), "non"], _nom_complet=nom_complet, _org_id=(s["data"] or {}).get("id", ""),
+                _page=s["page"]))
     ordre = {"à supprimer": 0, "marquer parti": 1, "à revoir": 2, "garder": 3}
     t["crm"].sort(key=lambda l: (ordre.get(l["Décision"], 3), l["Société"]))
 
@@ -199,7 +201,8 @@ def _tables(socs: list) -> dict:
         t["partis"].append(_ligne(H_PARTIS, [
             x.get("ancien_email", ""), x.get("email", ""), prenom, nom, x.get("fonction", ""), x.get("role", ""),
             x.get("linkedin", ""), x.get("domaine", ""), x.get("nouvelle_societe", ""), x.get("ancienne_societe", ""),
-            x.get("id", ""), " ; ".join(x.get("alertes", [])), _date(x.get("decide_le") or x.get("le"))], _nom_complet=x.get("nom_complet", "")))
+            x.get("id", ""), " ; ".join(x.get("alertes", [])), _date(x.get("decide_le") or x.get("le"))], _nom_complet=x.get("nom_complet", ""),
+            _page=x.get("page", ""), _adresse=x.get("adresse", ""), _linkedin_societe=x.get("linkedin_societe", "")))
         cle = x.get("domaine") or x.get("nouvelle_societe")
         if cle and cle not in vus:
             vus.add(cle)
@@ -212,7 +215,7 @@ def _tables(socs: list) -> dict:
                                    s.get("decision_ecart") or "Hors cible HubSpot", s.get("motif_ecart", ""), s.get("repreneur", ""),
                                    _date(s["validee"])], _decision=s.get("decision_ecart") or "") for s in ecartees]
     t["suppr"] = [_ligne(H_SUPPR, [s["nom"], (s["data"] or {}).get("id", ""), s["siren"], domaine_de[s["page"]], s.get("motif_ecart", ""),
-                                   s.get("repreneur", ""), _date(s["validee"])])
+                                   s.get("repreneur", ""), _date(s["validee"])], _page=s["page"])
                   for s in ecartees if s.get("decision_ecart") == "À supprimer de la base"]
     t["repris"] = [_ligne(H_REPRIS, [s["repreneur"], s["nom"], s["siren"], s.get("adresse_retenue", ""), _date(s["validee"])])
                    for s in ecartees if s.get("repreneur")]          # repreneurs et nouveaux noms : à lancer dans l'enrichisseur

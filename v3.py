@@ -45,6 +45,8 @@ import v3_terrain as TERRAIN
 router.include_router(TERRAIN.router)            # adresse physique reprise de la base Prospection terrain
 import v3_doublons as DOUBLONS
 router.include_router(DOUBLONS.router)           # doublons de la société dans Pipedrive : fusion depuis la validation
+import v3_envoi_pipedrive as ENVOI_PD
+router.include_router(ENVOI_PD.router)           # envoi direct des validations dans Pipedrive (01/12)
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")

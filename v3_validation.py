@@ -316,7 +316,8 @@ def _props(pg: dict) -> dict:
             "flexoffice": MEM._val(p, "Flexoffice") == "oui", "operateur_flex": MEM._val(p, "Opérateur flex"),
             "source_bail": MEM._val(p, "Source début de bail"), "source_flex": MEM._val(p, "Source opérateur flex"),
             "linkedin_corrige": MEM._val(p, "LinkedIn corrigé"),   # page corrigée pas encore relancée (la relance crée une fiche neuve)
-            "doublons_pd": MEM._val(p, "Doublons Pipedrive")}      # décisions sur les fiches Pipedrive en double (01/12)
+            "doublons_pd": MEM._val(p, "Doublons Pipedrive"),      # décisions sur les fiches Pipedrive en double (01/12)
+            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé")}   # journal de l'envoi direct dans Pipedrive (01/12)
 
 
 # Lecture complète de la mémoire partagée (01/12/2026). L'écran de validation lançait deux lectures complètes à la fois
