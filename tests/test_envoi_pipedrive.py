@@ -11,6 +11,7 @@ CHAMPS = {("organizationFields", "site"): {"cle": "site", "options": {}}, ("orga
           ("organizationFields", "base_quali"): {"cle": "bq", "options": {"yes": 11, "cfn": 12}},
           ("organizationFields", "operateur"): {"cle": "op", "options": {"morning": 21, "lnb": 22}},
           ("organizationFields", "annee_bail"): {"cle": "an", "options": {}},
+          ("organizationFields", "effectif"): {"cle": "eff", "options": {}},
           ("personFields", "fonction"): {"cle": "fct", "options": {}}, ("personFields", "linkedin"): {"cle": "url", "options": {}}}
 
 
@@ -26,6 +27,7 @@ def test_operations_de_chaque_sorte():
     org = next(o for o in ops if o["type"] == "org_maj")
     assert org["org_id"] == "4101" and org["corps"]["address"] == "22 Rue Royale, 75008 Paris" and org["corps"]["website"] == "botify.com"
     assert org["corps"]["sir"] == 123456789 and org["corps"]["bq"] == 11 and org["corps"]["an"] == "2021"
+    assert org["corps"]["eff"] == "210" and not org["notes"]
     assert org["corps"]["act"].endswith("(62.01Z)") and "name" not in org["corps"]          # le nom n'est pas réécrit
     neuve = next(o for o in ops if o["type"] == "org_creer")
     assert neuve["corps"]["name"] == "Atelier Sans Site" and neuve["corps"]["op"] == 21     # « Morning (probable) » → MORNING
