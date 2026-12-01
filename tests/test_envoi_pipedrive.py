@@ -94,3 +94,15 @@ def test_contact_garde_sans_rien_a_ecrire():
     socs[0]["data"]["contacts_crm"].append({"id": 88, "nom_complet": "Tiphaine Tourniaire"})
     ops, _, _ = E.operations(EX._tables(socs), {}, CHAMPS)
     assert not any(o.get("personne_id") == "88" for o in ops)
+
+
+def test_creation_faite_pas_reproposee_en_mise_a_jour():
+    socs = F.socs()
+    ops, _, _ = E.operations(EX._tables(socs), {}, CHAMPS)
+    org = next(o for o in ops if o["type"] == "org_creer")
+    pers = next(o for o in ops if o["type"] == "pers_creer")
+    journaux = {org["page"]: {"org": "9999", "sig": {"org": org["sig"]}},
+                pers["page"]: {"personnes": {pers["cle"][2:]: "777"}, "sig": {pers["cle"]: pers["sig"]}}}
+    ops2, _, deja = E.operations(EX._tables(F.socs()), journaux, CHAMPS)
+    assert not any((o["page"], o["cle"]) in ((org["page"], "org"), (pers["page"], pers["cle"])) for o in ops2)
+    assert deja == 2

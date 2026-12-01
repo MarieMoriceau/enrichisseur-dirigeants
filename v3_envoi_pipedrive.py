@@ -140,10 +140,11 @@ def operations(t: dict, journaux: dict, champs: dict) -> tuple:
     """(opérations à faire, suppressions, déjà envoyées). Chaque opération : page, clé, signature, type, libellé, données."""
     ops, suppr, deja = [], [], 0
 
-    def ajouter(liste, page, cle, type_, libelle, **donnees):
+    def ajouter(liste, page, cle, type_, libelle, equivalents=(), **donnees):
+        """equivalents : signatures qui valent celle-ci (création déjà faite, qui revient en mise à jour, 01/12)."""
         nonlocal deja
         sig = _sig([type_, donnees])
-        if (journaux.get(page) or {}).get("sig", {}).get(cle) == sig:
+        if (journaux.get(page) or {}).get("sig", {}).get(cle) in (sig, *equivalents):
             deja += 1
             return
         liste.append({"page": page, "cle": cle, "sig": sig, "type": type_, "libelle": libelle, **donnees})
@@ -154,14 +155,19 @@ def operations(t: dict, journaux: dict, champs: dict) -> tuple:
     for l in t["soc"]:
         oid = org_de[l["_page"]]
         corps, absents = _org_corps(l, champs, creation=not oid)
-        ajouter(ops, l["_page"], "org", "org_maj" if oid else "org_creer", l["Name"], org_id=oid, corps=corps, notes=absents)
+        cree_ici = oid and not str(l.get("ID Pipedrive") or "").strip()      # organisation créée par un envoi précédent
+        equiv = [_sig(["org_creer", {"org_id": "", "corps": _org_corps(l, champs, creation=True)[0], "notes": absents}])] if cree_ici else []
+        ajouter(ops, l["_page"], "org", "org_maj" if oid else "org_creer", l["Name"], equivalents=equiv,
+                org_id=oid, corps=corps, notes=absents)
     for l in t["new"]:
         oid = org_de.get(l["_page"]) or str(l.get("_org_id") or "")
         if not oid and not any(o["page"] == l["_page"] and o["type"] == "org_creer" for o in ops):
             continue                                 # société pas encore validée ni connue de Pipedrive : attendra
         pid = ((journaux.get(l["_page"]) or {}).get("personnes") or {}).get(l["_cle"], "")
+        corps = _pers_corps(l, champs)
+        equiv = [_sig(["pers_creer", {"personne_id": "", "org_id": o, "corps": corps}]) for o in (oid, "")] if pid else []
         ajouter(ops, l["_page"], "p:" + l["_cle"], "pers_maj" if pid else "pers_creer", f"{l['_nom_complet']} · {l['Société']}",
-                personne_id=pid, org_id=oid, corps=_pers_corps(l, champs))
+                equivalents=equiv, personne_id=pid, org_id=oid, corps=corps)
     for l in t["exist"]:
         if l.get("Décision admin") == "changer de société" and l.get("ID personne Pipedrive"):
             oid = org_de.get(l["_page"]) or str(l.get("_org_id") or "")
