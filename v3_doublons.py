@@ -48,6 +48,34 @@ async def _champs(c: httpx.AsyncClient) -> dict:
     return _CHAMPS
 
 
+async def _cle_fonction(c: httpx.AsyncClient) -> str:
+    """Clé du champ personne « FONCTION INTITULE » (lue une fois)."""
+    if "fonction" not in _CHAMPS:
+        _CHAMPS["fonction"] = ""
+        r = await c.get(f"{API}/personFields", params={"api_token": _cle_pd(), "limit": 500})
+        for f in r.json().get("data") or []:
+            if "fonction" in (f.get("name") or "").lower() and "code" not in (f.get("name") or "").lower():
+                _CHAMPS["fonction"] = f["key"]
+                break
+    return _CHAMPS["fonction"]
+
+
+async def _personnes(c: httpx.AsyncClient, org_id: str, champs: dict) -> list:
+    """Personnes de l'organisation, avec leur fonction (poste standard, sinon « FONCTION INTITULE »)."""
+    cle = await _cle_fonction(c)
+    out, debut = [], 0
+    while True:
+        r = await c.get(f"{API}/organizations/{org_id}/persons", params={"api_token": _cle_pd(), "start": debut, "limit": 100})
+        j = r.json() if r.status_code == 200 else {}
+        for p in j.get("data") or []:
+            fonction = str(p.get("job_title") or (p.get(cle) if cle else "") or "").strip()
+            out.append({"nom_complet": p.get("name", ""), "fonction": fonction, "role": LI.role(fonction) if fonction else ""})
+        pag = (j.get("additional_data") or {}).get("pagination") or {}
+        if not pag.get("more_items_in_collection"):
+            return sorted(out, key=lambda p: (not p["role"] or p["role"].startswith("8"), p["role"]))
+        debut = pag.get("next_start", debut + 100)
+
+
 def _valeurs(d: dict, cles: list) -> list:
     out = []
     for k in cles or []:
@@ -72,8 +100,12 @@ async def _fiche(c: httpx.AsyncClient, org_id: str, champs: dict) -> dict:
     d = r.json().get("data") or {} if r.status_code == 200 else {}
     if not d or d.get("active_flag") is False:
         return {}
-    personnes = await LI.personnes_societe(c, str(org_id))
+    personnes = await _personnes(c, str(org_id), champs)
     dirigeants = [p for p in personnes if p.get("role") and not p["role"].startswith("8")]
+    # chez Equation la fonction est souvent dans « FONCTION INTITULE », pas dans le poste standard : sans dirigeant
+    # reconnu, on montre quand même les personnes avec leur fonction (Ngo Jung & Partners, 01/12)
+    if not dirigeants:
+        dirigeants = personnes
     return {"id": str(d.get("id")), "nom": d.get("name", ""), "adresse": _adresse(d),
             "sites": _valeurs(d, champs.get("sites")), "linkedin": _valeurs(d, champs.get("linkedin")),
             "siren": re.sub(r"\D", "", str(d.get(champs.get("siren", ""), "") or ""))[:9],

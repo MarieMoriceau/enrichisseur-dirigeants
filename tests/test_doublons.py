@@ -14,7 +14,8 @@ ORGS = {
     "7000": {"id": 7000, "name": "Botify Labs Holding Group", "address": "Lyon"},
 }
 PERS = {"4101": [{"id": 1, "name": "Adrien Ménard", "job_title": "CEO"}, {"id": 2, "name": "Léa Stagiaire", "job_title": "Stagiaire"}],
-        "5200": [{"id": 3, "name": "Paul Durand", "job_title": "Directeur Général"}]}
+        "5200": [{"id": 3, "name": "Paul Durand", "job_title": "Directeur Général"}],
+        "7000": [{"id": 4, "name": "Emily Grimshaw", "job_title": None, "fct": "Avocat Associé"}, {"id": 5, "name": "Marion Ngo", "fct": None}]}
 
 
 def _client(monkeypatch, fusions):
@@ -24,7 +25,7 @@ def _client(monkeypatch, fusions):
             return httpx.Response(200, json={"data": [{"name": "Site web", "key": "web"}, {"name": "Linkedin", "key": "li"},
                                                       {"name": "SIREN", "key": "sir"}]})
         if p.endswith("/personFields"):
-            return httpx.Response(200, json={"data": []})
+            return httpx.Response(200, json={"data": [{"name": "CODE FONCTION", "key": "code"}, {"name": "FONCTION INTITULE", "key": "fct"}]})
         if p.endswith("/organizations/search"):
             return httpx.Response(200, json={"data": {"items": [{"item": {"id": int(i), "name": o["name"]}} for i, o in ORGS.items()]}})
         if p.endswith("/merge"):
@@ -85,3 +86,14 @@ def test_pas_un_doublon(monkeypatch):
     url = f"/v3/validation/api/doublons/{PAGE}"
     assert c.post(url, json={"action": "pas un doublon", "ids": ["5200"]}).json()["ok"]
     assert c.get(url).json()["pas_doublons"] == ["5200"] and D.id_garde(etat, "4101") == "4101"
+
+
+def test_fonction_intitule(monkeypatch):
+    c, _ = _client(monkeypatch, [])
+    async def lire():
+        import v3_doublons as DD
+        async with DD.httpx.AsyncClient() as cl:
+            return await DD._fiche(cl, "7000", await DD._champs(cl))
+    f = asyncio.run(lire())
+    assert [(p["nom"], p["fonction"]) for p in f["dirigeants"]] == [("Emily Grimshaw", "Avocat Associé")]
+    assert f["autres_personnes"] == 1
