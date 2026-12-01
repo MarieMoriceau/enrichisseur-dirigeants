@@ -85,3 +85,12 @@ def test_apercu_affiche_les_libelles():
     champs = {("organizationFields", "operateur"): {"cle": "op", "options": {"lnb": 242}, "libelles": {"242": "LNB"}}}
     assert E._lisible({"corps": {"op": 242}}, champs) == {"OPERATEUR FLEX": "LNB"}
     assert E._lisible({"corps": {"op": "242"}}, champs) == {"OPERATEUR FLEX": "LNB"}
+
+
+def test_contact_garde_sans_rien_a_ecrire():
+    socs = F.socs()
+    d = socs[0]["decisions"]
+    d.append({"type": "crm", "id": 88, "action": "garder", "le": "2026-11-03"})
+    socs[0]["data"]["contacts_crm"].append({"id": 88, "nom_complet": "Tiphaine Tourniaire"})
+    ops, _, _ = E.operations(EX._tables(socs), {}, CHAMPS)
+    assert not any(o.get("personne_id") == "88" for o in ops)

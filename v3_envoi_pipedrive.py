@@ -173,8 +173,10 @@ def operations(t: dict, journaux: dict, champs: dict) -> tuple:
         if not pid:
             continue
         if dec == "garder":
-            ajouter(ops, l["_page"], f"c:{pid}", "pers_maj", f"{l['_nom_complet']} · {l['Société']} (corrigé)", personne_id=pid,
-                    org_id="", corps={k: v for k, v in _pers_corps(l, champs).items() if k not in ("name", "first_name", "last_name")})
+            corps = {k: v for k, v in _pers_corps(l, champs).items() if k not in ("name", "first_name", "last_name")}
+            if corps:          # rien de saisi ni de connu : rien à écrire (Pipedrive refuse un envoi vide, 400, 01/12)
+                ajouter(ops, l["_page"], f"c:{pid}", "pers_maj", f"{l['_nom_complet']} · {l['Société']} (corrigé)", personne_id=pid,
+                        org_id="", corps=corps)
         elif dec == "marquer parti":
             ajouter(ops, l["_page"], f"c:{pid}", "pers_detacher", f"{l['_nom_complet']} · parti de {l['Société']}", personne_id=pid)
         elif dec == "à supprimer":
@@ -201,7 +203,7 @@ async def _req(c, methode, chemin, **kw):
         r = await c.request(methode, f"{API}{chemin}", params={"api_token": _cle_pd()}, **kw)
     j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code >= 300 or not j.get("success", True):
-        raise RuntimeError(f"Pipedrive {r.status_code} : {(j.get('error') or r.text)[:160]}")
+        raise RuntimeError(f"Pipedrive {r.status_code} : {(' · '.join(x for x in (j.get('error'), j.get('error_info')) if x) or r.text)[:200]}")
     return j.get("data") or {}
 
 
@@ -257,6 +259,8 @@ async def executer(op: dict, c: httpx.AsyncClient, journal: dict) -> str:
             d = await _req(c, "POST", "/persons", json=corps)
             journal.setdefault("personnes", {})[op["cle"][2:]] = str(d["id"])
             return f"personne créée : {d['id']}"
+        if not corps:
+            return "rien à changer"
         await _req(c, "PUT", f"/persons/{op['personne_id']}", json=corps)
         return f"personne {op['personne_id']} mise à jour"
     if ty == "pers_detacher":
