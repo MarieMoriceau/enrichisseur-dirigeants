@@ -11,7 +11,7 @@ def test_phoning(monkeypatch):
     nouveaux = {"jean dupont": {"etat": "prêt pour HubSpot", "nom_complet": "Jean Dupont", "prenom": "Jean", "nom": "Dupont",
                                 "final_email": "jd@x.fr", "final_fonction": "CEO", "final_role": "1 CEO", "le": "2026-10-25T10:00:00"},
                 "paul": {"etat": "écarté", "nom_complet": "Paul X"}}
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "p1", "nom": "Botify", "lancement": "locataires_flex_paris (suite 1/2) ; autre", "validation": "À valider", "decisions": "",
                  "nouveaux": json.dumps(nouveaux, ensure_ascii=False), "negos": "Richard", "adresse_retenue": ""},
                 {"page": "p2", "nom": "Hors fichier", "lancement": "autre", "validation": "À valider", "decisions": "",

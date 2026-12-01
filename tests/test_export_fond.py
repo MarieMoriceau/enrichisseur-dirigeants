@@ -43,7 +43,7 @@ def test_erreur_affichee(monkeypatch):
 def test_fiche_bloquee_sautee(monkeypatch):
     import v3_memoire as MEM
     monkeypatch.setattr(EX, "LECTURE_MAX", 0.2)
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": p, "nom": n, "validation": "Société validée", "nouveaux": "{}", "decisions": "[]"} for p, n in (("a", "Botify"), ("b", "Bloquée"))]
     async def lire(p):
         if p == "b":

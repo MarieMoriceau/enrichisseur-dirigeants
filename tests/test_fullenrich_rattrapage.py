@@ -15,7 +15,7 @@ def test_selection():
 
 def test_tache(monkeypatch):
     pages = {"p1": {"id": "1", "nom": "Soc", "domaine": "a.fr", "dirigeants": [{"prenom": "A", "nom": "1", "role": "1 CEO"}]}}
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "p1", "nom": "Soc", "validation": "À valider", "lancement": "organizations-1702184-4097 (suite 1/9)"},
                 {"page": "p2", "nom": "Autre", "validation": "À valider", "lancement": "autre"}]
     async def lire(s): return pages.get(s["page"])
@@ -34,7 +34,7 @@ def test_tache(monkeypatch):
 
 
 def test_excel_relu(monkeypatch):
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "p1", "nom": "Soc", "validation": "À valider", "lancement": "locataires_flex_paris (suite 1/2)"}]
     async def lire(s):
         return {"id": "1", "domaine": "a.fr", "dirigeants": [

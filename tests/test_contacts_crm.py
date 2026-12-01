@@ -21,7 +21,7 @@ def test_personnes_de_toutes_les_fiches(monkeypatch):
 
 def test_tache_manquants_essai(monkeypatch):
     import v3_rattrapage as R, v3_validation as VALID, v3_memoire as MEM
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "a", "nom": "Homeland", "validation": "Société validée", "perimetre": "tout"},
                 {"page": "b", "nom": "Lue", "validation": "À valider", "perimetre": "tout"},
                 {"page": "c", "nom": "Plante", "validation": "À valider", "perimetre": "tout"}]

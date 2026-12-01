@@ -318,7 +318,52 @@ def _props(pg: dict) -> dict:
             "linkedin_corrige": MEM._val(p, "LinkedIn corrigé")}   # page corrigée pas encore relancée (la relance crée une fiche neuve)
 
 
-async def _toutes() -> list:
+# Lecture complète de la mémoire partagée (01/12/2026). L'écran de validation lançait deux lectures complètes à la fois
+# (liste des sociétés + contacts partis), en concurrence avec un éventuel export sur le même débit Notion : plusieurs
+# minutes de chargement. Désormais une seule lecture à la fois, que tous les demandeurs attendent ensemble, et les
+# écrans d'affichage réutilisent une lecture de moins de RECENT secondes (les écritures faites ici la tiennent à jour).
+_LECTURE = {"tache": None, "lignes": None, "le": 0.0}
+RECENT = int(os.getenv("VALIDATION_CACHE_S", "180"))
+
+
+async def _toutes(recent: int = 0) -> list:
+    """Toutes les fiches de la mémoire. recent > 0 : une lecture de moins de `recent` secondes convient (affichage)."""
+    import asyncio, time
+    if recent and _LECTURE["lignes"] is not None and time.time() - _LECTURE["le"] < recent:
+        return [dict(s) for s in _LECTURE["lignes"]]
+    if _LECTURE["tache"] is None or _LECTURE["tache"].done():
+        _LECTURE["tache"] = asyncio.ensure_future(_lire_tout())
+    lignes = await asyncio.shield(_LECTURE["tache"])
+    return [dict(s) for s in lignes]
+
+
+def _retenir(props: dict):
+    """Une fiche écrite depuis l'outil remplace sa ligne dans la dernière lecture (affichage à jour sans relire)."""
+    if _LECTURE["lignes"] is None or not props.get("page"):
+        return
+    for i, s in enumerate(_LECTURE["lignes"]):
+        if s["page"] == props["page"]:
+            _LECTURE["lignes"][i] = props
+            return
+    _LECTURE["le"] = 0.0                                  # fiche nouvelle (lancement) : la prochaine liste relit tout
+
+
+def _page_ecrite(pg: dict):
+    """Toute page de la mémoire créée ou modifiée par le serveur (lancements, rattrapages, partis…)."""
+    if pg.get("object") != "page" or (pg.get("parent") or {}).get("database_id", "").replace("-", "") != MEM.MEMOIRE_DB.replace("-", ""):
+        return
+    if pg.get("archived") or pg.get("in_trash"):
+        _LECTURE["le"] = 0.0
+        return
+    _retenir(_props(pg))
+
+
+MEM.APRES_ECRITURE.append(_page_ecrite)
+
+
+async def _lire_tout() -> list:
+    import time
+    debut = time.time()
     out, curseur = [], None
     async with httpx.AsyncClient(timeout=30) as c:
         while True:
@@ -331,7 +376,8 @@ async def _toutes() -> list:
             j = r.json()
             out += [_props(pg) for pg in j.get("results", [])]
             if not j.get("has_more"):
-                return out
+                _LECTURE.update(lignes=out, le=debut)
+                return [dict(s) for s in out]
             curseur = j.get("next_cursor")
 
 
@@ -349,7 +395,7 @@ async def _maj(page_id: str, props: dict):
             return JSONResponse({"erreur": "Cette fiche a été remplacée par un traitement plus récent de la même société : "
                                            "rechargez la liste et ouvrez la nouvelle fiche.", "remplacee": True}, 409)
         return JSONResponse({"erreur": f"Notion a refusé la mise à jour ({r.status_code})"}, 502)
-    return _props(r.json())
+    return _props(r.json())                               # la lecture partagée est tenue à jour par MEM._req
 
 
 def cle_contact(d: dict) -> str:
@@ -391,7 +437,7 @@ async def admin_societes(req: Request):
     if (x := _refus(req, "admin")):
         return x
     try:
-        toutes = await _toutes()
+        toutes = await _toutes(RECENT)
     except RuntimeError as e:
         return JSONResponse({"erreur": str(e)}, 502)
     liste = await EQ.membres()
@@ -575,7 +621,7 @@ async def negos_societes(req: Request):
     if x:
         return x
     try:
-        toutes = await _toutes()
+        toutes = await _toutes(RECENT)
     except RuntimeError as e:
         return JSONResponse({"erreur": str(e)}, 502)
     out = []

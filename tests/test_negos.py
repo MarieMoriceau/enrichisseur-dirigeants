@@ -99,7 +99,7 @@ def test_reprise_memoire_garde_le_nouveau_nego(monkeypatch):
 def _app(monkeypatch, societes):
     async def faux_membres(forcer=False):
         return EQUIPE
-    async def fausses_toutes():
+    async def fausses_toutes(recent=0):
         return [dict(s) for s in societes]
     monkeypatch.setattr(EQ, "membres", faux_membres)
     monkeypatch.setattr(VALID, "_toutes", fausses_toutes)

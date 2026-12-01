@@ -118,7 +118,7 @@ def test_relance_groupee_des_pages_corrigees(monkeypatch):
             {"page": "b" * 32, "linkedin_corrige": "", "validation": "À valider"},
             {"page": "c" * 32, "linkedin_corrige": "https://www.linkedin.com/company/y/", "validation": "Écartée"}]
     vus = {}
-    async def toutes():
+    async def toutes(recent=0):
         return socs
     async def relancer(req, pages, confirmer, origine):
         vus.update(pages=pages, confirmer=confirmer)

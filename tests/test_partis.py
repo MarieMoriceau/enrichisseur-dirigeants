@@ -20,7 +20,7 @@ def test_selection_et_alertes():
 
 def test_recherche(monkeypatch):
     enregistre = {}
-    async def toutes():
+    async def toutes(recent=0):
         return [SOC]
     async def quota(d, c):
         return 0

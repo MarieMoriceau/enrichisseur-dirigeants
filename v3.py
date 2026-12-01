@@ -1867,7 +1867,7 @@ async def partis_liste(req: Request):
     if (x := VALID._refus(req, "admin")):
         return x
     try:
-        socs = await VALID._toutes()
+        socs = await VALID._toutes(VALID.RECENT)
     except RuntimeError as e:
         return JSONResponse({"erreur": str(e)}, 502)
     return {"a_rechercher": len(PARTIS.a_rechercher(socs)), "liste": PARTIS.liste(socs),

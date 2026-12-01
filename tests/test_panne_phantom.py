@@ -88,7 +88,7 @@ def test_relancer_vides(monkeypatch):
                 {"page": "p2", "nom": "alan", "lancement": "Prospection hebdo 20/10 ; S42", "nb_dir": 3, "perim": "tout"},
                 {"page": "p3", "nom": "ecartee", "lancement": "Prospection hebdo 20/10", "nb_dir": 0, "perim": "tout"},
                 {"page": "p4", "nom": "autre", "lancement": "Prospection hebdo 20/10 (suite 1/3)", "nb_dir": 0, "perim": "tout"}]
-    async def toutes():
+    async def toutes(recent=0):
         return [{"page": "p3", "validation": "Écartée"}]
     async def lire(p):
         return {"nom": "Cleerly", "siren_crm": "", "site_crm": "cleerly.fr", "adresse_notion": "1 rue X 75002 Paris",
@@ -247,7 +247,7 @@ def test_relancer_vides_ecarte_les_programmees(monkeypatch):
     async def index(j, tout=False):
         return [{"page": f"p{i}", "nom": n, "siren": s, "lancement": "Prospection hebdo 20/10 (suite 1/3)", "nb_dir": 0, "perim": "tout"}
                 for i, (n, s) in enumerate([("kraaft", ""), ("joivy", "443061841"), ("klox", ""), ("lazeo", "")])]
-    async def toutes(): return []
+    async def toutes(recent=0): return []
     async def prog(): return [{"nom": "Kraaft"}, {"nom": "Autre nom", "siren_crm": "443061841"}]   # même SIREN = même société
     monkeypatch.setattr(MEM, "index", index); monkeypatch.setattr(VALID, "_toutes", toutes)
     monkeypatch.setattr(VALID, "_refus", lambda r, b: None); monkeypatch.setattr(v3.SUIVI, "orgs_programmees", prog)
