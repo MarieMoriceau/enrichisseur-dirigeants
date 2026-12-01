@@ -194,8 +194,10 @@ def operations(t: dict, journaux: dict, champs: dict) -> tuple:
             ajouter(ops, l["_page"], f"d:{pid}", "parti_maj", f"{l['_nom_complet']} → {l['Nouvelle société']}", personne_id=pid,
                     org_nom=l["Nouvelle société"], org_site=l.get("Company Domain Name", ""), org_adresse=l.get("_adresse", ""),
                     ancien_email=l.get("Email actuel (clé HubSpot)", ""), corps=corps)
+    vues = set()
     for l in t["suppr"]:
-        if l.get("ID Pipedrive"):
+        if l.get("ID Pipedrive") and str(l["ID Pipedrive"]) not in vues:     # une même fiche peut figurer deux fois
+            vues.add(str(l["ID Pipedrive"]))
             ajouter(suppr, l["_page"], "suppr", "org_supprimer", f"{l['Société']} (ID {l['ID Pipedrive']})", org_id=str(l["ID Pipedrive"]))
     return ops, suppr, deja
 
@@ -208,6 +210,8 @@ async def _req(c, methode, chemin, **kw):
         await asyncio.sleep(5)
         r = await c.request(methode, f"{API}{chemin}", params={"api_token": _cle_pd()}, **kw)
     j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    if methode == "DELETE" and r.status_code in (404, 410):
+        return {"deja_supprimee": True}          # fiche déjà supprimée (doublon dans la liste, MARKUS le 01/12)
     if r.status_code >= 300 or not j.get("success", True):
         raise RuntimeError(f"Pipedrive {r.status_code} : {(' · '.join(x for x in (j.get('error'), j.get('error_info')) if x) or r.text)[:200]}")
     return j.get("data") or {}
