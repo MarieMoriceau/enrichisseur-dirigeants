@@ -554,6 +554,7 @@ function ecranSociete() {
         </div>
         <p class="msg" id="msgFlex"></p></div>
     </div>
+    <div id="blocDoublons"><p class="msg">Recherche des doublons dans Pipedrive…</p></div>
     <div class="actions">
       <button class="btn primary" id="okSoc">Valider la société</button>
       <button class="btn ghost" id="koSoc">Écarter…</button>
@@ -570,6 +571,7 @@ function ecranSociete() {
       <div class="actions"><button class="btn primary" id="okEcart">Confirmer l'écart</button><button class="btn ghost" id="annEcart">Annuler</button></div>
     </div>`;
   chargerQuali(courant);
+  chargerDoublons(courant);
   // Opérateur de flex lu dans SIRENE pour l'adresse cochée (centre déclaré à cette adresse)
   let opSirene = "", srcSirene = "";
   const adresseCochee = () => {
@@ -806,6 +808,59 @@ async function chargerQuali(page) {
       $("#msgQuali").className = "msg"; $("#msgQuali").textContent = r.retenue === (q.crm || "") ? "enregistrée (identique au CRM)" : `enregistrée · CRM : ${q.crm || "vide"}`;
     } catch (e) { $("#msgQuali").className = "msg err"; $("#msgQuali").textContent = e.message; }
     $("#okQuali").disabled = false;
+  };
+}
+// Doublons dans Pipedrive : organisations du même nom avec un autre ID (01/12). Fusion = irréversible, confirmée à part.
+async function chargerDoublons(page) {
+  const bloc = () => courant === page ? $("#blocDoublons") : null;
+  let q;
+  try { q = await api("/v3/validation/api/doublons/" + page); }
+  catch (e) { if (bloc()) bloc().innerHTML = `<p class="msg err">Doublons Pipedrive : ${esc(e.message)}</p>`; return; }
+  if (!bloc()) return;
+  const faites = (q.decisions || []).filter(x => x.action === "fusionné");
+  const hist = faites.map(x => `fusionné le ${esc((x.le || "").slice(0, 10))} : ${x.fusionnes.map(i => esc((x.noms || {})[i] || "") + " (" + esc(i) + ")").join(", ")} → fiche ${esc(x.garde)}`).join("<br>");
+  if ((q.fiches || []).length < 2) {
+    bloc().innerHTML = `<h3>Doublons dans Pipedrive</h3><p class="msg">${q.fiches && q.fiches.length ? "aucune autre fiche du même nom" : "aucune fiche Pipedrive de ce nom"}${hist ? "<br>" + hist : ""}</p>`;
+    return;
+  }
+  const lien = i => `<a href="https://equationsie.pipedrive.com/organization/${esc(i)}" target="_blank" rel="noopener">${esc(i)} ↗</a>`;
+  const liens = l => (l || []).map(u => `<a href="${esc(/^https?:/.test(u) ? u : "https://" + u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`).join("<br>") || "—";
+  const garde = q.id_connu && q.fiches.some(f => f.id === q.id_connu) ? q.id_connu : q.fiches[0].id;
+  const pas = new Set(q.pas_doublons || []);
+  bloc().innerHTML = `<h3>Doublons dans Pipedrive <span class="pill warn">${q.fiches.length} fiches</span></h3>
+    <p class="note">Même nom, ID différents. Cochez la fiche à <b>garder</b> et celles à <b>fusionner</b> dedans : leurs personnes, affaires, notes et activités passent sur la fiche gardée ; en cas de conflit sur un champ, la fiche gardée l'emporte. La fusion est faite tout de suite dans Pipedrive et ne se défait pas.</p>
+    <div class="tab-wrap"><table><thead><tr><th>Garder</th><th>Fusionner</th><th>Fiche</th><th>Adresse</th><th>Site</th><th>LinkedIn</th><th>Dirigeants dans Pipedrive</th><th>Autres infos</th></tr></thead><tbody>
+    ${q.fiches.map(f => `<tr${pas.has(f.id) ? ' style="opacity:.6"' : ""}>
+      <td><input type="radio" name="dGarde" value="${esc(f.id)}" ${f.id === garde ? "checked" : ""} aria-label="Garder ${esc(f.nom)}"></td>
+      <td><input type="checkbox" class="dFus" value="${esc(f.id)}" ${f.id === garde ? "disabled" : ""} aria-label="Fusionner ${esc(f.nom)}"></td>
+      <td><b>${esc(f.nom)}</b><br>${lien(f.id)}${f.connue ? '<br><span class="pill">fiche de cette société</span>' : ""}${pas.has(f.id) ? '<br><small>notée « pas un doublon »</small>' : ""}</td>
+      <td>${esc(f.adresse || "—")}</td>
+      <td>${liens(f.sites)}</td>
+      <td>${liens(f.linkedin)}</td>
+      <td>${f.dirigeants.length ? f.dirigeants.map(p => `${esc(p.nom)}${p.fonction ? " <small>· " + esc(p.fonction) + "</small>" : ""}`).join("<br>") : "—"}${f.autres_personnes ? `<br><small>+ ${f.autres_personnes} autre(s) personne(s)</small>` : ""}</td>
+      <td><small>${f.siren ? "SIREN " + esc(f.siren) + "<br>" : ""}${f.affaires} affaire(s)${f.proprietaire ? "<br>" + esc(f.proprietaire) : ""}${f.creee_le ? "<br>créée le " + esc(f.creee_le) : ""}</small></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="actions"><button class="btn primary" id="dFusionner" type="button">Fusionner les fiches cochées</button>
+      <button class="btn ghost" id="dPas" type="button">Pas des doublons</button><span class="msg" id="dMsg">${hist}</span></div>`;
+  const b = bloc();
+  b.querySelectorAll('input[name="dGarde"]').forEach(r => r.onchange = () => b.querySelectorAll(".dFus").forEach(c => { c.disabled = c.value === r.value; if (c.disabled) c.checked = false; }));
+  const coches = () => [...b.querySelectorAll(".dFus:checked")].map(c => c.value);
+  const nom = i => (q.fiches.find(f => f.id === i) || {}).nom || i;
+  const msg = (t, err) => { $("#dMsg").className = "msg" + (err ? " err" : ""); $("#dMsg").textContent = t; };
+  $("#dFusionner").onclick = async () => {
+    const g = (b.querySelector('input[name="dGarde"]:checked') || {}).value, f = coches();
+    if (!g || !f.length) { msg("Cochez la fiche à garder et au moins une fiche à fusionner.", true); return; }
+    if (!confirm(`Fusionner dans Pipedrive :\n${f.map(i => "  " + nom(i) + " (" + i + ")").join("\n")}\ndans la fiche gardée ${nom(g)} (${g}) ?\n\nLes fiches fusionnées disparaissent. C'est irréversible.`)) return;
+    $("#dFusionner").disabled = true; msg("Fusion en cours…");
+    try { const r = await api("/v3/validation/api/doublons/" + page, {action: "fusionner", garder: g, fusionner: f, confirmer: true});
+          msg(`Fusionné : ${r.decision.fusionnes.length} fiche(s) dans ${g}${r.decision.erreurs ? " · échecs : " + r.decision.erreurs.join(" ; ") : ""}`); chargerDoublons(page); }
+    catch (e) { msg(e.message, true); $("#dFusionner").disabled = false; }
+  };
+  $("#dPas").onclick = async () => {
+    const f = coches();
+    if (!f.length) { msg("Cochez les fiches qui ne sont pas des doublons.", true); return; }
+    try { await api("/v3/validation/api/doublons/" + page, {action: "pas un doublon", ids: f}); msg("Noté."); chargerDoublons(page); }
+    catch (e) { msg(e.message, true); }
   };
 }
 function message(t, err) { const m = $("#msg"); if (m) { m.textContent = t; m.className = "msg" + (err ? " err" : ""); } }

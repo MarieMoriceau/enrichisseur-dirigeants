@@ -119,7 +119,10 @@ def _ligne(entetes: list, valeurs: list, **extra) -> dict:
 def _tables(socs: list) -> dict:
     """Toutes les lignes des deux exports (HubSpot et Pipedrive), calculées une seule fois."""
     from v3 import decouper_adresse
-    validees = [s for s in socs if s["validation"] in ("Société validée", "Contacts validés")]
+    import v3_doublons as DOUBLONS
+    socs = [s | {"data": (s["data"] or {}) | {"id": DOUBLONS.id_garde(s, str((s["data"] or {}).get("id", "") or ""))}}
+            if s.get("doublons_pd") and (s["data"] or {}).get("id") else s for s in socs]   # fiche fusionnée → fiche gardée
+    validees =[s for s in socs if s["validation"] in ("Société validée", "Contacts validés")]
     ecartees = [s for s in socs if s["validation"] == "Écartée"]
     domaine_de = {s["page"]: s["domaine"] or (s["data"] or {}).get("domaine", "") for s in socs}
     t = {"ecartees_n": len(ecartees)}
