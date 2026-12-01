@@ -57,7 +57,8 @@ async def _champs(c: httpx.AsyncClient) -> dict:
                 f = next((f for f in champs if (f.get("name") or "").strip().lower() == nom.lower()), None)
                 if f:
                     _CLES[(genre, k)] = {"cle": f["key"], "type": f.get("field_type"),
-                                         "options": {_sans(o.get("label")): o.get("id") for o in f.get("options") or []}}
+                                         "options": {_sans(o.get("label")): o.get("id") for o in f.get("options") or []},
+                                         "libelles": {str(o.get("id")): o.get("label") for o in f.get("options") or []}}
         _CLES["ok"] = True
     return _CLES
 
@@ -317,7 +318,13 @@ def _lisible(op: dict, champs: dict) -> dict:
             for n in [(ORG_CHAMPS if g == "organizationFields" else PERS_CHAMPS)[k]]}
     noms.update({"address": "Adresse", "website": "Site web", "name": "Nom", "job_title": "Poste", "org_id": "Organisation",
                  "_email": "E-mail", "_tel": "Téléphone", "first_name": "Prénom", "last_name": "Nom de famille"})
-    return {noms.get(k, k): v for k, v in (op.get("corps") or {}).items()}
+    # listes déroulantes : le libellé (« LNB ») plutôt que le numéro interne de Pipedrive (« 242 »), 01/12
+    libelles = {v["cle"]: v.get("libelles") or {} for v in champs.values() if isinstance(v, dict) and v.get("libelles")}
+    def texte(k, v):
+        if k in libelles and v not in (None, ""):
+            return ", ".join(libelles[k].get(x.strip(), x.strip()) for x in str(v).split(","))
+        return v
+    return {noms.get(k, k): texte(k, v) for k, v in (op.get("corps") or {}).items()}
 
 
 async def _journaliser(page: str, journal: dict):

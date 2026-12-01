@@ -79,3 +79,9 @@ def test_envoi_ecrit_et_journalise(monkeypatch):
     assert parti["org_id"] == 9999 and [e["value"] for e in parti["email"]] == ["paul@neo.fr", "ancien@x.fr"]   # « v » retiré
     assert "/v1/organizations/9001" not in [p for _, p in methodes]                         # pas de suppression sans le lot dédié
     assert any("org" in j for j in journaux_notion.values())                                 # ID de l'organisation créée noté
+
+
+def test_apercu_affiche_les_libelles():
+    champs = {("organizationFields", "operateur"): {"cle": "op", "options": {"lnb": 242}, "libelles": {"242": "LNB"}}}
+    assert E._lisible({"corps": {"op": 242}}, champs) == {"OPERATEUR FLEX": "LNB"}
+    assert E._lisible({"corps": {"op": "242"}}, champs) == {"OPERATEUR FLEX": "LNB"}
