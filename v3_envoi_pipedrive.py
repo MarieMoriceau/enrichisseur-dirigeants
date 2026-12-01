@@ -29,7 +29,8 @@ PAUSE = 0.25                     # entre deux appels Pipedrive
 # Champs Pipedrive d'Equation, cherchés par leur nom (clés lues au premier envoi)
 ORG_CHAMPS = {"site": "SITE INTERNET", "linkedin": "Linkedin", "siren": "SIREN", "activite": "ACTIVITE",
               "croissance": "CROISSANCE", "base_quali": "BASE QUALI", "operateur": "OPERATEUR FLEX",
-              "debut_bail": "DATE DE DEBUT DE BAIL", "annee_bail": "ANNEE DEBUT DE BAIL", "adresse_verifiee": "ADRESSE VERIFIEE"}
+              "debut_bail": "DATE DE DEBUT DE BAIL", "annee_bail": "ANNEE DEBUT DE BAIL", "adresse_verifiee": "ADRESSE VERIFIEE",
+              "effectif": "Effectif LinkedIn"}           # champ créé par Marie le 01/12 (texte)
 PERS_CHAMPS = {"fonction": "FONCTION INTITULE", "linkedin": "URL LINK"}
 ALIAS_OPERATEUR = {"lesnouveauxbureaux": "lnb", "comeandwork": "comeandwork", "imaginoffice": "imaginoffice"}
 _CLES = {}
@@ -86,6 +87,7 @@ def _org_corps(l: dict, champs: dict, creation: bool) -> tuple:
     if dom:
         corps["website"] = dom
     simples = {"site": dom, "linkedin": l.get("LinkedIn Company Page"), "croissance": l.get("Croissance effectif (%)"),
+               "effectif": l.get("Effectif LinkedIn"),
                "activite": " ".join(x for x in [l.get("ACTIVITÉ") or "", f"({l['CODE NAF']})" if l.get("CODE NAF") else ""] if x).strip()}
     for k, v in simples.items():
         if v not in (None, "") and ch(k):
@@ -106,7 +108,7 @@ def _org_corps(l: dict, champs: dict, creation: bool) -> tuple:
         corps[ch("annee_bail")["cle"]] = bail
     if l.get("Date validation société") and l.get("_adresse") and ch("adresse_verifiee"):
         corps[ch("adresse_verifiee")["cle"]] = l["Date validation société"]
-    if l.get("Effectif LinkedIn") not in (None, ""):
+    if l.get("Effectif LinkedIn") not in (None, "") and not ch("effectif"):
         absents.append("Effectif LinkedIn (pas de champ dans Pipedrive)")
     return corps, absents
 
