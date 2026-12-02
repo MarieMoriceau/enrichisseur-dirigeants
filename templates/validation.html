@@ -838,6 +838,15 @@ async function chargerDoublons(page) {
   const liens = l => (l || []).map(u => `<a href="${esc(/^https?:/.test(u) ? u : "https://" + u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`).join("<br>") || "—";
   const garde = q.id_connu && q.fiches.some(f => f.id === q.id_connu) ? q.id_connu : q.fiches[0].id;
   const pas = new Set(q.pas_doublons || []);
+  // Toutes les autres fiches notées « pas un doublon » : une ligne repliée au lieu du tableau (02/12)
+  const autres = q.fiches.filter(f => f.id !== garde);
+  if (autres.length && autres.every(f => pas.has(f.id)) && !bloc().dataset.revoir) {
+    bloc().innerHTML = `<h3>Doublons dans Pipedrive</h3><p class="msg">✔ ${autres.map(f => esc(f.nom) + " (" + lien(f.id) + ")").join(", ")} : noté${autres.length > 1 ? "es" : "e"} « pas un doublon ».
+      <a href="#" id="dRevoir">revoir</a>${hist ? "<br>" + hist : ""}</p>`;
+    $("#dRevoir").onclick = ev => { ev.preventDefault(); bloc().dataset.revoir = "1"; chargerDoublons(page); };
+    return;
+  }
+  delete bloc().dataset.revoir;
   bloc().innerHTML = `<h3>Doublons dans Pipedrive <span class="pill warn">${q.fiches.length} fiches</span></h3>
     <p class="note">Même nom, ID différents. Cochez la fiche à <b>garder</b> et celles à <b>fusionner</b> dedans : leurs personnes, affaires, notes et activités passent sur la fiche gardée ; en cas de conflit sur un champ, la fiche gardée l'emporte. La fusion est faite tout de suite dans Pipedrive et ne se défait pas.</p>
     <div class="tab-wrap"><table><thead><tr><th>Garder</th><th>Fusionner</th><th>Fiche</th><th>Adresse</th><th>Site</th><th>LinkedIn</th><th>Dirigeants dans Pipedrive</th><th>Autres infos</th></tr></thead><tbody>
