@@ -1526,6 +1526,12 @@ async def boucle_reports():
                     print(f"[V3 AUTO] {r['motif']}")
         except Exception as e:
             print(f"[V3 AUTO] {e}")
+        try:                                           # partis : samedi et dimanche, compte négos (02/12)
+            r = await PARTIS.lancer_auto(entrer_file, sortir_file, JOBS)
+            if r:
+                print(f"[V3 AUTO PARTIS] {r.get('motif')}")
+        except Exception as e:
+            print(f"[V3 AUTO PARTIS] {e}")
         await asyncio.sleep(VERIF_AUTO_S)
 
 
@@ -1796,7 +1802,7 @@ async def relancer_corriges(req: Request):
     pages = [s["page"].replace("-", "") for s in socs if s.get("linkedin_corrige") and s["validation"] != "Écartée"]
     if not pages:
         return {"a_relancer": 0, "message": "aucune fiche à page LinkedIn corrigée en attente"}
-    rep = await _relancer(req, pages[:50], True, PLAN.OUTILS)
+    rep = await _relancer(req, pages[:50], True, PLAN.NEGOS)          # compte de Lionel, au fil de l'eau (02/12)
     if isinstance(rep, dict):
         rep["restent"] = max(0, len(pages) - 50)
     return rep
@@ -1841,8 +1847,7 @@ async def _relancer(req: Request, pages: list, confirmer: bool, origine: str):
         return JSONResponse({"erreur": "aucune fiche valide"}, 400)
     if origine not in (PLAN.OUTILS, PLAN.NEGOS):
         return JSONResponse({"erreur": "origine : outils ou negos"}, 400)
-    if any(j.get("etat") == "en cours" for j in JOBS.values()):
-        return JSONResponse({"erreur": "un enrichissement tourne déjà : relancez quand il sera fini"}, 409)
+    # 02/12 : plus de refus quand un autre enrichissement tourne ; la relance attend son tour dans la file de son compte
     orgs = await _orgs_a_relancer(pages)
     rep = {"essai_a_blanc": not confirmer, "a_relancer": len(orgs), "compte_linkedin": PLAN.NOM_COMPTE[PLAN.compte(origine)],
            "societes": [{"nom": o["nom"], "siren": o.get("siren_crm", "")} for o in orgs]}
@@ -1856,10 +1861,11 @@ async def _relancer(req: Request, pages: list, confirmer: bool, origine: str):
 
 @router.post("/v3/validation/api/relancer/{page_id}")
 async def relancer_une(page_id: str, req: Request):
-    """Admin : bouton « Relancer cette société » (après correction du nom ou du SIREN). Compte LinkedIn « outils »."""
+    """Admin : bouton « Relancer cette société » (après correction du nom ou du SIREN). Compte LinkedIn « négos »
+    (celui de Lionel) depuis le 02/12 : part tout de suite, dans la file d'attente de ce compte."""
     if (x := VALID._refus(req, "admin")):
         return x
-    return await _relancer(req, [page_id], True, PLAN.OUTILS)
+    return await _relancer(req, [page_id], True, PLAN.NEGOS)
 
 
 @router.get("/v3/validation/api/relancer-societes")

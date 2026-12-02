@@ -42,10 +42,11 @@ def test_relancer_avec_nom_et_siren_corriges(monkeypatch):
     assert j["essai_a_blanc"] and j["societes"] == [{"nom": "Godin Associés", "siren": "431560531"}] and not lances
     r = c.post(f"/v3/validation/api/relancer/{PAGE}", json={}).json()
     nom, perim, orgs, forcer, origine = lances[0]
-    assert r["lance"] == "x1" and perim == "tout" and forcer and origine == "outils"
+    assert r["lance"] == "x1" and perim == "tout" and forcer and origine == "negos"           # compte de Lionel depuis le 02/12
     assert orgs[0]["nom"] == "Godin Associés" and orgs[0]["siren_crm"] == "431560531"
     assert orgs[0]["adresse_notion"].startswith("12 Rue") and "siren_site" not in orgs[0]     # l'ancien faux SIREN ne repart pas
-    assert c.post(f"/v3/validation/api/relancer/{PAGE}", json={}).status_code == 409          # un run tourne déjà
+    # 02/12 : un run qui tourne n'empêche plus la relance ; elle attend son tour dans la file de son compte
+    assert c.post(f"/v3/validation/api/relancer/{PAGE}", json={}).status_code == 200 and len(lances) == 2
 
 
 def test_fiche_remplacee(monkeypatch):

@@ -41,6 +41,7 @@ def test_recherche(monkeypatch):
     async def entrer(job):
         return True
     monkeypatch.setattr(P.VALID, "_toutes", toutes)
+    monkeypatch.setattr(P, "jour_des_partis", lambda t=None: True)      # samedi (02/12 : week-end seulement)
     monkeypatch.setattr(P.SUIVI, "utilise_compte", quota)
     monkeypatch.setattr(P.SUIVI, "notion_creer", rien)
     monkeypatch.setattr(P.SUIVI, "maj", rien)
@@ -61,3 +62,34 @@ def test_recherche(monkeypatch):
     assert x["etat"] == "à valider" and x["nouvelle_societe"] == "Nouvelle SAS" and x["fonction"] == "Directeur financier"
     assert x["role"] == "4 CFO / DAF" and x["domaine"] == "nouvelle.fr" and x["effectif"] == 42
     assert x["email"] == "jean.dupont@nouvelle.fr" and x["ancien_email"] == "jean@ancienne.fr"
+
+
+
+def test_partis_le_week_end_seulement(monkeypatch):
+    import asyncio
+    from datetime import datetime
+    monkeypatch.setattr(P, "jour_des_partis", lambda t=None: False)
+    r = asyncio.run(P.lancer(None, None, {}))
+    assert not r["lance"] and "week-end" in r["motif"]
+    samedi, mardi = datetime(2026, 12, 5, 9, 0, tzinfo=P.SUIVI.PARIS), datetime(2026, 12, 1, 9, 0, tzinfo=P.SUIVI.PARIS)
+    monkeypatch.undo()
+    assert P.jour_des_partis(samedi) and not P.jour_des_partis(mardi)
+    assert P.ORIGINE == P.PLAN.NEGOS
+
+
+def test_partis_auto_une_fois_par_jour(monkeypatch):
+    import asyncio
+    from datetime import datetime
+    appels = []
+    async def lancer(e, s, j):
+        appels.append(1)
+        return {"lance": True, "motif": "ok"}
+    monkeypatch.setattr(P, "lancer", lancer)
+    P.ETAT.update(auto_le="", actif=False)
+    monkeypatch.setattr(P.PLAN, "maintenant", lambda: datetime(2026, 12, 5, 7, 30, tzinfo=P.SUIVI.PARIS))
+    assert asyncio.run(P.lancer_auto(None, None, {})) is None                       # samedi avant 8 h
+    monkeypatch.setattr(P.PLAN, "maintenant", lambda: datetime(2026, 12, 5, 8, 2, tzinfo=P.SUIVI.PARIS))
+    asyncio.run(P.lancer_auto(None, None, {})); asyncio.run(P.lancer_auto(None, None, {}))
+    assert len(appels) == 1                                                          # une fois par jour
+    monkeypatch.setattr(P.PLAN, "maintenant", lambda: datetime(2026, 12, 7, 8, 2, tzinfo=P.SUIVI.PARIS))
+    assert asyncio.run(P.lancer_auto(None, None, {})) is None and len(appels) == 1  # lundi : rien
