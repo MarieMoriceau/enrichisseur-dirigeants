@@ -1680,6 +1680,11 @@ def _cle_lancement(nom: str) -> str:
 
 
 def fiches_du_lancement(idx: list, lancement: str) -> list:
+    """Fiches d'un lancement. Nom avec « (suite 20/27) » : cette suite seulement ; sans : tout le fichier, suites comprises.
+    (02/12 : « …4103 (suite 20/27) » ramenait les 3 093 sociétés du fichier entier.)"""
+    if re.search(r"\(suite \d+/\d+\)\s*$", lancement.strip()):
+        cle_suite = _cle_lancement(lancement)
+        return [e for e in idx if cle_suite and any(_cle_lancement(x) == cle_suite for x in (e.get("lancement") or "").split(";"))]
     cle = _cle_lancement(re.sub(r"( \(suite \d+/\d+\))+$", "", lancement.strip()))
     return [e for e in idx if cle and any(_cle_lancement(re.sub(r"( \(suite \d+/\d+\))+$", "", x.strip())) == cle
                                           for x in (e.get("lancement") or "").split(";"))]
