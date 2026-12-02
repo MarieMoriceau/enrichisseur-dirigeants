@@ -405,7 +405,10 @@ def cle_contact(d: dict) -> str:
 
 
 def nouveaux_dirigeants(data: dict) -> list:
-    return sorted([d for d in data.get("dirigeants", []) if not d.get("dans_pipedrive")], key=lambda d: str(d.get("role", "")))
+    """Dirigeants à valider ; ceux dont SIRENE masque l'identité (« [Protégé] ») sont laissés de côté (02/12)."""
+    return sorted([d for d in data.get("dirigeants", []) if not d.get("dans_pipedrive")
+                   and not (LI.nom_protege(d.get("nom")) or LI.nom_protege(d.get("prenom")) or LI.nom_protege(d.get("nom_complet")))],
+                  key=lambda d: str(d.get("role", "")))
 
 
 def pourquoi_aucun_nouveau(data: dict, perimetre: str = "") -> str:

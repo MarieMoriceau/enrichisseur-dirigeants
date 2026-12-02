@@ -125,7 +125,7 @@ input.sel{width:17px;height:17px;margin:0 8px 0 0;vertical-align:-3px;cursor:poi
   <div>
     <div class="eyebrow">Equation SIE · Enrichisseur v3</div>
     <h1>Nouveaux contacts</h1>
-    <p class="sub">Les dirigeants trouvés par l'enrichisseur et absents du CRM. Complétez ou corrigez e-mail, téléphone, fonction, rôle et LinkedIn, puis validez pour HubSpot. Connecté : <b>{{QUI}}</b>. <span id="perimetre">Vous voyez les sociétés relevées à votre prénom et celles que vous avez lancées.</span> <a class="deco" href="/">Accueil</a> · <a class="deco" href="/v3/lancer">Lancer un enrichissement</a> · <a class="deco" href="/v3/deconnexion">Se déconnecter</a></p>
+    <p class="sub">Les dirigeants trouvés par l'enrichisseur et absents du CRM. Complétez ou corrigez e-mail, téléphone, fonction, rôle et LinkedIn, puis validez : ils partent dans Pipedrive au prochain envoi. Connecté : <b>{{QUI}}</b>. <span id="perimetre">Vous voyez les sociétés relevées à votre prénom et celles que vous avez lancées.</span> <a class="deco" href="/">Accueil</a> · <a class="deco" href="/v3/lancer">Lancer un enrichissement</a> · <a class="deco" href="/v3/deconnexion">Se déconnecter</a></p>
   </div>
 </div></div>
 
@@ -216,7 +216,7 @@ function dessinerListe() {
   $("#items").innerHTML = v.length ? v.map(s => `
     <button class="item" data-p="${s.page}" aria-current="${s.page === courant}">
       <b>${esc(s.nom)}</b>
-      <small>${s.nb_nouveaux ?? "?"} nouveau(x) · ${s.nb_prets || 0} prêt(s) pour HubSpot · ${esc(s.traitee)}</small>
+      <small>${s.nb_nouveaux ?? "?"} nouveau(x) · ${s.nb_prets || 0} validé(s) · ${esc(s.traitee)}</small>
       <small class="fich">${esc(fichiersDe(s).join(" · "))}</small>
       ${etiquette(s) ? `<small>${etiquette(s)}</small>` : ""}
     </button>`).join("") : `<div class="vide">Rien ici.</div>`;
@@ -280,7 +280,7 @@ function tableSaisie(liste, roles, finDeLigne, titreFin) {
   return `<p class="legende"><i></i>case modifiée à la main (remplace la valeur trouvée par l'enrichisseur)</p>
     ${liste.length > 1 ? `<div class="lot"><label><input type="checkbox" class="selTout"> Tout cocher</label>
       <button class="btn ghost" type="button" data-lot="écarté">Écarter la sélection</button>
-      <button class="btn ghost" type="button" data-lot="prêt pour HubSpot">Valider la sélection pour HubSpot</button>
+      <button class="btn ghost" type="button" data-lot="prêt pour HubSpot">Valider la sélection</button>
       <span class="msg lotMsg"></span></div>` : ""}
     <div class="tab-wrap"><table class="saisie"><thead><tr><th>Contact et LinkedIn</th><th>Fonction</th><th>Rôle</th><th>E-mail</th><th>Téléphone</th><th>${titreFin}</th></tr></thead>
     <tbody>${liste.map((x, i) => ligneSaisie(x, i, roles, finDeLigne)).join("")}</tbody></table></div>`;
@@ -301,7 +301,7 @@ function brancherLot(liste, roles, finDeLigne, apres) {
     }
     const ko = ids.filter(i => liste[i].etat !== b.dataset.lot).length;
     m.className = "msg lotMsg" + (ko ? " err" : "");
-    m.textContent = `${ids.length - ko} contact(s) ${b.dataset.lot === "écarté" ? "écarté(s)" : "validé(s) pour HubSpot"}` + (ko ? `, ${ko} en erreur (voir la ligne)` : "") + ".";
+    m.textContent = `${ids.length - ko} contact(s) ${b.dataset.lot === "écarté" ? "écarté(s)" : "validé(s)"}` + (ko ? `, ${ko} en erreur (voir la ligne)` : "") + ".";
     z.querySelector(".selTout").checked = false;
     z.querySelectorAll("[data-lot]").forEach(x => x.disabled = false);
   });
@@ -326,12 +326,12 @@ async function sauverContact(liste, i, etat, roles, finDeLigne, apres) {
 function finNegos(x, i) {
   const ailleurs = x.ailleurs && x.ailleurs.id;
   return x.etat === "à traiter"
-    ? `<div class="boutons"><button class="btn primary" data-a="prêt pour HubSpot" data-i="${i}">${ailleurs ? "Ajouter à " + esc(INFO.nom) : "Valider pour HubSpot"}</button>
+    ? `<div class="boutons"><button class="btn primary" data-a="prêt pour HubSpot" data-i="${i}">${ailleurs ? "Ajouter à " + esc(INFO.nom) : "Valider"}</button>
        <button class="btn ghost" data-a="écarté" data-i="${i}">Écarter</button>
        <button class="btn ghost" data-a="" data-i="${i}">Enregistrer</button></div>`
-    : `<span class="pill ${x.etat === "écarté" ? "ko" : "ok"}">${esc(x.etat === "prêt pour HubSpot" && ailleurs ? "à ajouter" : x.etat)}${x.le ? " le " + esc(x.le.slice(0,10)) : ""}</span>
+    : `<span class="pill ${x.etat === "écarté" ? "ko" : "ok"}">${esc(x.etat === "prêt pour HubSpot" ? (ailleurs ? "à ajouter" : "validé") : x.etat)}${x.le ? " le " + esc(x.le.slice(0,10)) : ""}</span>
        <div class="boutons">${x.etat === "écarté"
-         ? `<button class="btn primary" data-a="prêt pour HubSpot" data-i="${i}">${ailleurs ? "Finalement, l'ajouter" : "Finalement, valider pour HubSpot"}</button>`
+         ? `<button class="btn primary" data-a="prêt pour HubSpot" data-i="${i}">${ailleurs ? "Finalement, l'ajouter" : "Finalement, valider"}</button>`
          : `<button class="btn ghost" data-a="écarté" data-i="${i}">Finalement, écarter</button>`}
        <button class="btn ghost" data-a="à traiter" data-i="${i}">Remettre à traiter</button>
        <button class="btn ghost" data-a="" data-i="${i}">Enregistrer</button></div>`;
@@ -354,7 +354,7 @@ function dessiner() {
     <p class="note">Bureaux : <b>${esc(s.adresse || "inconnue")}</b> ${s.adresse_validee ? `<span class="pill ok">adresse validée</span>` : `<span class="pill warn">adresse pas encore validée</span>`}</p>
     <h3>Nouveaux contacts <span class="pill">${s.nouveaux.length}</span></h3>
     <div id="nouveaux">${s.nouveaux.length ? tableSaisie(s.nouveaux, s.roles, finNegos, "Décision") : `<p class="msg">Aucun nouveau contact.${s.pourquoi_aucun ? `<br><b>Pourquoi :</b> ${esc(s.pourquoi_aucun)}` : ""}</p>`}</div>
-    <p class="note">Complétez ou corrigez librement (e-mail ou téléphone trouvé ailleurs, fonction, rôle, LinkedIn), puis « Valider pour HubSpot ». « Enregistrer » garde vos saisies sans décider.
+    <p class="note">Complétez ou corrigez librement (e-mail ou téléphone trouvé ailleurs, fonction, rôle, LinkedIn), puis « Valider ». « Enregistrer » garde vos saisies sans décider.
       Un contact déjà dans Pipedrive ailleurs : vous dites s'il faut l'ajouter, Marie ou Michel décident ensuite s'il change de société.</p>
     <h3>Déjà au CRM <span class="pill">${s.crm.length}</span></h3>
     ${s.crm.length ? `<div class="tab-wrap"><table class="ro saisie"><thead><tr><th>Contact et LinkedIn</th><th>Fonction</th><th>Rôle</th><th>E-mail</th><th>Téléphone</th><th>Contrôle</th></tr></thead><tbody>
@@ -362,7 +362,7 @@ function dessiner() {
         <td>${esc(x.fonction || "—")}</td><td>${esc(x.role || "—")}</td><td>${esc(x.email || "—")}</td><td>${esc(x.telephone || "—")}</td>
         <td>${esc(x.statut || "non contrôlé")}<small>${esc(x.detail)}</small></td></tr>`).join("")}
       </tbody></table></div><p class="note">Lecture seule : les contacts déjà au CRM sont gérés par Marie et Michel.</p>` : `<p class="msg">Aucun contact rattaché à cette société dans le CRM.</p>`}
-    <p class="note">« Valider pour HubSpot » met le contact en attente d'envoi. L'envoi réel se fera après la migration HubSpot.</p>`;
+    <p class="note">« Valider » met le contact en attente d'envoi : il part dans Pipedrive au prochain « Envoyer dans Pipedrive » de l'écran administrateur.</p>`;
   brancher(); brancherLot(INFO.nouveaux, INFO.roles, finNegos, apresNegos);
 }
 charger();

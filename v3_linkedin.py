@@ -1035,6 +1035,13 @@ QUALITES_SIRENE = [(r"president|directeur general|directrice generale", "1 CEO /
                    (r"gerant|gerante|associe", "5 Associé / Gérant")]
 
 
+def nom_protege(x) -> bool:
+    """Nom masqué par l'INSEE : la personne a demandé que son identité ne soit pas diffusée (« [Protégé] »,
+    « [NON-DIFFUSIBLE] », « [ND] »). Ce n'est pas un nom : on ne le garde pas."""
+    t = _sans_accents(str(x or "")).lower()
+    return "protege" in t or "non-diffusible" in t or "non diffusible" in t or t.strip() in ("[nd]", "nd", "*")
+
+
 def dirigeants_sirene(res: list) -> list:
     """Sociétés actives de confiance haute sans aucun dirigeant LinkedIn : on reprend leurs représentants légaux
     (personnes physiques) de SIRENE. Pas de profil LinkedIn : l'e-mail est cherché par Fullenrich (nom + domaine)."""
@@ -1048,8 +1055,8 @@ def dirigeants_sirene(res: list) -> list:
             rl = next((v for m, v in QUALITES_SIRENE if re.search(m, q) and "delegue" not in q), "")
             if not rl and "delegue" in q:
                 rl = "1 CEO / Président / DG"
-            if not rl or not p.get("nom"):
-                continue
+            if not rl or not p.get("nom") or nom_protege(p.get("nom")) or nom_protege(p.get("prenom")):
+                continue                  # identité non diffusible dans SIRENE (« [Protégé] ») : rien à chercher (02/12)
             prenom = (p.get("prenom") or "").split()[0].title() if p.get("prenom") else ""
             nom = p["nom"].title()
             ds.append({"prenom": prenom, "nom": nom, "nom_complet": f"{prenom} {nom}".strip(),
