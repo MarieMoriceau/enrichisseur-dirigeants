@@ -5,8 +5,9 @@ Quand l'admin marque un contact du CRM « parti » (écran de validation, contac
   1. LinkedIn Profile Scraper sur son profil : sa société actuelle et son nouveau poste ;
   2. Company Scraper sur la page LinkedIn de la nouvelle société : site, adresse, effectif ;
   3. Kaspr : son e-mail professionnel actuel.
-Tout passe par le compte LinkedIn « automatisations » (jamais celui des négos), dans la limite du quota du jour,
-et dans la file d'attente de ce compte. Le résultat est rangé dans la page mémoire de l'ANCIENNE société,
+Depuis le 02/12 (décision de Marie) : tout passe par le compte LinkedIn « négos » (celui de Lionel), et seulement le
+week-end, quand les négos ne lancent rien. En semaine, le bouton ne lance rien ; la recherche part toute seule le samedi
+et le dimanche à l'heure de reprise (8 h), dans la limite du quota du jour et dans la file d'attente de ce compte. Le résultat est rangé dans la page mémoire de l'ANCIENNE société,
 colonne Notion « Partis suivis » (JSON par identifiant Pipedrive), état « à valider ». L'admin valide ou écarte ;
 les validés partent dans l'export HubSpot (onglet « Contacts partis ») pour mettre à jour la fiche existante.
 """
@@ -24,7 +25,15 @@ import v3_validation as VALID
 ETATS = ("à valider", "validé", "écarté", "introuvable")
 IDF = ("75", "77", "78", "91", "92", "93", "94", "95")
 SEUIL_EFFECTIF = 10
-ETAT = {"actif": False, "debut": "", "phase": "", "journal": [], "total": 0, "fait": 0, "stop": False}
+ORIGINE = PLAN.NEGOS                     # compte LinkedIn de Lionel (02/12)
+
+
+def jour_des_partis(t=None) -> bool:
+    """Samedi ou dimanche (heure de Paris) : les seuls jours où la recherche des partis tourne."""
+    return (t or PLAN.maintenant()).astimezone(SUIVI.PARIS).weekday() >= 5
+
+
+ETAT = {"auto_le": "", "actif": False, "debut": "", "phase": "", "journal": [], "total": 0, "fait": 0, "stop": False}
 _COLONNE = {"ok": False}
 
 
@@ -108,20 +117,24 @@ async def enregistrer(page: str, maj: dict) -> dict:
 
 
 async def lancer(entrer_file, sortir_file, jobs: dict) -> dict:
-    """Démarre la recherche (une seule à la fois). Renvoie tout de suite ; le travail continue en tâche de fond."""
+    """Démarre la recherche (une seule à la fois). Renvoie tout de suite ; le travail continue en tâche de fond.
+    Le week-end seulement (compte des négos) : en semaine, rien ne part."""
     import asyncio
+    if not jour_des_partis():
+        return {"lance": False, "motif": "les partis ne sont recherchés que le week-end (compte LinkedIn de Lionel) : "
+                                         "départ automatique samedi à 8 h"}
     if ETAT["actif"]:
         return {"lance": False, "motif": "une recherche des partis est déjà en cours"}
-    if not LI.pb_configure() or not LI.phantoms_du_job({"origine": PLAN.OUTILS})[2]:
-        return {"lance": False, "motif": "Profile Scraper du compte automatisations absent de Render (PB_PROFILE_SCRAPER_ID)"}
+    if not LI.pb_configure() or not LI.phantoms_du_job({"origine": ORIGINE})[2]:
+        return {"lance": False, "motif": "Profile Scraper du compte négos absent de Render (PB_PROFILE_SCRAPER_ID_NEGOS)"}
     socs = await VALID._toutes()
     cand = a_rechercher(socs)
     if not cand:
         return {"lance": False, "motif": "aucun contact « parti » à rechercher"}
-    c_compte = PLAN.compte(PLAN.OUTILS)
+    c_compte = PLAN.compte(ORIGINE)
     reste = max(0, SUIVI.QUOTA_JOUR - await SUIVI.utilise_compte(PLAN.maintenant(), c_compte))
     if not reste:
-        return {"lance": False, "motif": "quota LinkedIn du jour du compte automatisations atteint : relancez demain"}
+        return {"lance": False, "motif": f"quota LinkedIn du jour du compte {PLAN.NOM_COMPTE[c_compte]} atteint : la suite partira demain"}
     lot = cand[:reste]
     ETAT.update(actif=True, debut=datetime.now(SUIVI.PARIS).isoformat(timespec="minutes"), phase="Démarrage…",
                 journal=[], total=len(lot), fait=0, stop=False)
@@ -132,15 +145,15 @@ async def lancer(entrer_file, sortir_file, jobs: dict) -> dict:
 
 async def _travailler(lot: list, n_total: int, entrer_file, sortir_file, jobs: dict):
     jid = "partis" + uuid.uuid4().hex[:6]
-    job = {"id": jid, "nom": f"Partis : {len(lot)} contacts", "origine": PLAN.OUTILS, "stop": False, "journal": [],
+    job = {"id": jid, "nom": f"Partis : {len(lot)} contacts", "origine": ORIGINE, "stop": False, "journal": [],
            "perimetre": "tout", "total": len(lot), "mails": [], "phase": ""}
     jobs[jid] = {**job, "etat": "en cours", "linkedin": True, "resultats": [], "fait": 0, "debut": time.time(), "fin": None}
     job = jobs[jid]
     notion_id = ""
     try:
         notion_id = await SUIVI.notion_creer(job)
-        await SUIVI.maj(notion_id, {"Nb LinkedIn": len(lot)})          # compté sur le quota du compte automatisations
-        _log(f"{len(lot)} contacts partis à rechercher (compte LinkedIn « {PLAN.NOM_COMPTE[PLAN.compte(PLAN.OUTILS)]} »)")
+        await SUIVI.maj(notion_id, {"Nb LinkedIn": len(lot)})          # compté sur le quota du compte négos
+        _log(f"{len(lot)} contacts partis à rechercher (compte LinkedIn « {PLAN.NOM_COMPTE[PLAN.compte(ORIGINE)]} »)")
         ETAT["phase"] = "En attente du compte LinkedIn…"
         if not await entrer_file(job):
             _log("arrêté avant le départ")
@@ -228,3 +241,14 @@ async def _travailler(lot: list, n_total: int, entrer_file, sortir_file, jobs: d
         if notion_id:
             await SUIVI.maj(notion_id, {"Statut": "TERMINE" if job["etat"] == "terminé" else "ERREUR"})
         ETAT.update(actif=False, phase="")
+
+
+async def lancer_auto(entrer_file, sortir_file, jobs: dict) -> dict | None:
+    """Appelé par la boucle des listes reportées (toutes les 2 min) : samedi et dimanche, à partir de l'heure de reprise,
+    une tentative par jour. Rien en semaine."""
+    t = PLAN.maintenant()
+    jour = t.astimezone(SUIVI.PARIS).date().isoformat()
+    if not jour_des_partis(t) or t < PLAN.reprise_du(t) or ETAT["auto_le"] == jour or ETAT["actif"]:
+        return None
+    ETAT["auto_le"] = jour
+    return await lancer(entrer_file, sortir_file, jobs)
