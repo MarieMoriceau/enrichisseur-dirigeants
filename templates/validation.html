@@ -931,7 +931,7 @@ function tableSaisie(liste, roles, finDeLigne, titreFin) {
   return `<p class="legende"><i></i>case modifiée à la main (remplace la valeur trouvée par l'enrichisseur)</p>
     ${liste.length > 1 ? `<div class="lot"><label><input type="checkbox" class="selTout"> Tout cocher</label>
       <button class="btn ghost" type="button" data-lot="écarté">Écarter la sélection</button>
-      <button class="btn ghost" type="button" data-lot="prêt pour HubSpot">Valider la sélection pour HubSpot</button>
+      <button class="btn ghost" type="button" data-lot="prêt pour HubSpot">Valider la sélection</button>
       <span class="msg lotMsg"></span></div>` : ""}
     <div class="tab-wrap"><table class="saisie"><thead><tr><th>Contact et LinkedIn</th><th>Fonction</th><th>Rôle</th><th>E-mail</th><th>Téléphone</th><th>${titreFin}</th></tr></thead>
     <tbody>${liste.map((x, i) => ligneSaisie(x, i, roles, finDeLigne)).join("")}</tbody></table></div>`;
@@ -952,7 +952,7 @@ function brancherLot(liste, roles, finDeLigne, apres) {
     }
     const ko = ids.filter(i => liste[i].etat !== b.dataset.lot).length;
     m.className = "msg lotMsg" + (ko ? " err" : "");
-    m.textContent = `${ids.length - ko} contact(s) ${b.dataset.lot === "écarté" ? "écarté(s)" : "validé(s) pour HubSpot"}` + (ko ? `, ${ko} en erreur (voir la ligne)` : "") + ".";
+    m.textContent = `${ids.length - ko} contact(s) ${b.dataset.lot === "écarté" ? "écarté(s)" : "validé(s)"}` + (ko ? `, ${ko} en erreur (voir la ligne)` : "") + ".";
     z.querySelector(".selTout").checked = false;
     z.querySelectorAll("[data-lot]").forEach(x => x.disabled = false);
   });
@@ -980,12 +980,12 @@ function finAdmin(x, i) {
   const e = x.etat || "à traiter", ailleurs = x.ailleurs && x.ailleurs.id;
   return e === "à traiter"
     ? `<span class="pill">à traiter</span>
-       <div class="boutons"><button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Ajouter à cette société" : "Valider pour HubSpot"}</button>
+       <div class="boutons"><button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Ajouter à cette société" : "Valider"}</button>
        <button class="btn ghost" data-s="${i}" data-etat="écarté">Écarter</button>
        <button class="btn ghost" data-s="${i}" data-etat="">Enregistrer</button></div>`
-    : `<span class="pill ${e === "prêt pour HubSpot" ? "ok" : e === "écarté" ? "ko" : ""}">${esc(e === "prêt pour HubSpot" && ailleurs ? "à ajouter" : e)}${x.le ? " le " + esc(x.le.slice(0,10)) : ""}</span>
+    : `<span class="pill ${e === "prêt pour HubSpot" ? "ok" : e === "écarté" ? "ko" : ""}">${esc(e === "prêt pour HubSpot" ? (ailleurs ? "à ajouter" : "validé") : e)}${x.le ? " le " + esc(x.le.slice(0,10)) : ""}</span>
        <div class="boutons">${e === "écarté"
-         ? `<button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Finalement, l'ajouter" : "Finalement, valider pour HubSpot"}</button>`
+         ? `<button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Finalement, l'ajouter" : "Finalement, valider"}</button>`
          : `<button class="btn ghost" data-s="${i}" data-etat="écarté">Finalement, écarter</button>`}
        <button class="btn ghost" data-s="${i}" data-etat="à traiter">Remettre à traiter</button>
        <button class="btn ghost" data-s="${i}" data-etat="">Enregistrer</button></div>`;
