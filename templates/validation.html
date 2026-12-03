@@ -434,27 +434,10 @@ function dessinerDetail() {
         <button class="btn primary" id="okNom" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
         <button class="btn ghost" id="annNom" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></span>
       <span class="pill ${PILL[info.validation]}">${esc(lib(info.validation))}</span>
-      <span class="meta">${[d.domaine ? `<a href="https://${esc(d.domaine)}" target="_blank" rel="noopener">${esc(d.domaine)}</a>` : "",
+      <span class="meta">${[siteDe(info) ? `<a href="https://${esc(siteDe(info))}" target="_blank" rel="noopener">${esc(siteDe(info))}</a>` : "",
         /^\d{9}$/.test(info.siren || "") ? `SIREN <a href="https://www.pappers.fr/entreprise/${info.siren}" target="_blank" rel="noopener">${info.siren}</a>` : "SIREN —",
         esc(d.statut || ""), `lancement « ${esc(info.lancement)} » du ${esc(info.traitee)}`,
         info.non_attribue ? "non attribué" : "négo : " + esc((info.attribue_a || []).join(", "))].filter(Boolean).join(" · ")}</span>
-    </div>
-    <div class="meta" id="liTete" style="margin:-6px 0 12px">Page LinkedIn :
-      ${d.linkedin_corrige === "aucune"
-        ? `<b>aucune</b> (confirmé à la main${d.linkedin ? ", " + esc(d.nom_linkedin || "ancienne page") + " écartée" : ""} : prise en compte à la prochaine relance, dirigeants cherchés dans SIRENE)`
-        : d.linkedin_corrige
-        ? `<a href="${esc(d.linkedin_corrige)}" target="_blank" rel="noopener"><b>${esc(d.linkedin_corrige.replace(/^https:\/\/www\.linkedin\.com\/(company\/)?/, "").replace(/\/$/, ""))}</b></a> <b>(corrigée, prise en compte à la prochaine relance)</b>`
-        : d.linkedin
-          ? `<a href="${esc(d.linkedin)}" target="_blank" rel="noopener"><b>${esc(d.nom_linkedin || d.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\/company\//, ""))}</b></a>
-             (${esc([d.source_linkedin, d.effectif_linkedin ? d.effectif_linkedin + " salariés" : "", (d.adresse_linkedin || "").split(",").slice(-3, -2).join("").trim() || d.adresse_linkedin].filter(Boolean).join(" · "))})`
-          : `<b>aucune</b> (pas de recherche de dirigeants possible)`}
-      · <button class="lien" id="corrLi" type="button" style="font-size:15px">${d.linkedin_corrige ? "changer" : d.linkedin ? "corriger" : "ajouter la page"}</button>
-      <span id="panLi" hidden style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:6px">
-        <input type="url" id="nouvelleLi" value="${esc(d.linkedin_corrige === "aucune" ? "" : d.linkedin_corrige || "")}" placeholder="https://www.linkedin.com/company/…" aria-label="Page LinkedIn de la société" style="min-width:340px;margin:0">
-        <button class="btn primary" id="okLi" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
-        ${d.linkedin_corrige !== "aucune" ? `<button class="btn ghost" id="pasLi" type="button" style="padding:6px 10px;font-size:15px" title="La page affichée n'est pas la bonne et la société n'en a pas : elle sera écartée à la relance">La société n'a pas de page</button>` : ""}
-        ${d.linkedin_corrige ? `<button class="btn ghost" id="razLi" type="button" style="padding:6px 10px;font-size:15px">Retirer la correction</button>` : ""}
-        <button class="btn ghost" id="annLi" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></span>
     </div>
     <div class="etapes" role="group" aria-label="Étapes">
       <button data-e="societe" aria-pressed="${ecran === "societe"}"><span class="num">1</span>Société</button>
@@ -462,11 +445,12 @@ function dessinerDetail() {
     </div>
     <div id="ecran"></div>`;
   $("#detail").querySelectorAll(".etapes button").forEach(b => b.onclick = () => { ecran = b.dataset.e; dessinerDetail(); });
-  lierLi();
   ecran === "contacts" && ok ? ecranContacts() : ecranSociete();
 }
 
-// Page LinkedIn de la société (ligne sous l'en-tête, visible sur les deux écrans)
+// Site retenu : colonne « Domaine » (corrigée à la main le cas échéant), sinon celui trouvé par l'outil
+const siteDe = i => i.sans_site ? "" : (i.domaine || (i.data || {}).domaine || "");
+// Page LinkedIn de la société : encart « Page LinkedIn » de l'écran Société (comme le SIREN, 03/12)
 function lierLi() {
   $("#corrLi").onclick = () => { $("#panLi").hidden = false; $("#corrLi").hidden = true; $("#nouvelleLi").focus(); };
   $("#annLi").onclick = () => { $("#panLi").hidden = true; $("#corrLi").hidden = false; };
@@ -484,6 +468,27 @@ function lierLi() {
   $("#okLi").onclick = () => sauverLi($("#nouvelleLi").value.trim());
   if ($("#razLi")) $("#razLi").onclick = () => sauverLi("");
   if ($("#pasLi")) $("#pasLi").onclick = () => sauverLi("aucune");
+}
+
+// Site internet de la société (encart « Site internet », 03/12) : écrit la colonne « Domaine »
+function lierSite() {
+  $("#corrSite").onclick = () => { $("#panSite").hidden = false; $("#corrSite").hidden = true; $("#nouveauSite").focus(); };
+  $("#annSite").onclick = () => { $("#panSite").hidden = true; $("#corrSite").hidden = false; };
+  const sauver = async corps => {
+    $("#msgSite").className = "msg"; $("#msgSite").textContent = "Enregistrement…";
+    try {
+      const r = await api("/v3/validation/api/site/" + courant, corps);
+      const soc = SOC.find(x => x.page.replace(/-/g, "") === courant.replace(/-/g, ""));
+      if (soc) soc.domaine = r.domaine;
+      await ouvrir(courant);
+      message(r.sans_site ? "Noté : pas de site. Il sera vidé dans Pipedrive au prochain envoi."
+            : corps.retirer ? "Correction retirée : on revient au site trouvé par l'outil." : `Site enregistré : ${r.domaine}.`);
+    } catch (e) { $("#msgSite").className = "msg err"; $("#msgSite").textContent = e.message; }
+  };
+  $("#okSite").onclick = () => sauver({site: $("#nouveauSite").value.trim()});
+  $("#nouveauSite").onkeydown = e => { if (e.key === "Enter") $("#okSite").click(); };
+  if ($("#pasSite")) $("#pasSite").onclick = () => sauver({aucun: true});
+  if ($("#razSite")) $("#razSite").onclick = () => sauver({retirer: true});
 }
 
 /* ─────────── écran 1 : société ─────────── */
@@ -560,6 +565,21 @@ function ecranSociete() {
           <button class="btn ghost" id="annSiren" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
           <p class="msg" id="msgSiren"></p>
         </div></div>
+      <div class="fait" id="carteSite"><span>Site internet</span>
+        ${siteDe(info) ? `<b style="font-size:16px"><a href="https://${esc(siteDe(info))}" target="_blank" rel="noopener">${esc(siteDe(info))} ↗</a></b>`
+                       : `<b style="font-size:17px">${info.sans_site ? "aucun" : "—"}</b>`}
+        ${info.site_corrige && info.site_corrige.par ? `<p style="margin:4px 0"><b>${info.sans_site ? "pas de site, confirmé" : "corrigé"}</b> par ${esc(info.site_corrige.par)}</p>
+          ${info.site_corrige.avant ? `<p style="margin:0"><small>trouvé par l'outil : ${esc(info.site_corrige.avant)}</small></p>` : ""}`
+          : `<p style="margin:4px 0">${siteDe(info) ? "trouvé par l'outil" : "aucun site trouvé"}</p>`}
+        <p><button class="lien" id="corrSite" type="button">${siteDe(info) ? "Corriger le site" : "Ajouter le site"}</button></p>
+        <div id="panSite" hidden>
+          <input type="text" id="nouveauSite" value="${esc(siteDe(info))}" placeholder="exemple.fr" aria-label="Site internet de la société" style="margin:6px 0">
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" id="okSite" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
+          ${info.sans_site ? "" : `<button class="btn ghost" id="pasSite" type="button" style="padding:6px 10px;font-size:15px" title="Le site affiché n'est pas le bon et la société n'en a pas : il sera vidé dans Pipedrive">Pas de site</button>`}
+          ${info.site_corrige && info.site_corrige.par ? `<button class="btn ghost" id="razSite" type="button" style="padding:6px 10px;font-size:15px">Retirer la correction</button>` : ""}
+          <button class="btn ghost" id="annSite" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
+          <p class="msg" id="msgSite"></p>
+        </div></div>
       <div class="fait" id="carteLi"><span>Page LinkedIn</span>
         ${d.linkedin_corrige === "aucune"
           ? `<b style="font-size:17px">aucune</b><p style="margin:4px 0">confirmé à la main : prise en compte à la prochaine relance</p>
@@ -573,6 +593,14 @@ function ecranSociete() {
                <p style="margin:4px 0">${esc([d.source_linkedin, d.effectif_linkedin ? d.effectif_linkedin + " salariés" : "", d.adresse_linkedin].filter(Boolean).join(" · "))}</p>
                ${d.controle_linkedin ? `<p style="margin:0"><small>${esc(d.controle_linkedin)}</small></p>` : ""}`
             : `<b style="font-size:17px">—</b><p style="margin:4px 0">aucune page trouvée : pas de recherche de dirigeants possible</p>`}
+        <p><button class="lien" id="corrLi" type="button">${d.linkedin_corrige ? "Changer la page LinkedIn" : d.linkedin ? "Corriger la page LinkedIn" : "Ajouter la page LinkedIn"}</button></p>
+        <div id="panLi" hidden>
+          <input type="url" id="nouvelleLi" value="${esc(d.linkedin_corrige === "aucune" ? "" : d.linkedin_corrige || "")}" placeholder="https://www.linkedin.com/company/…" aria-label="Page LinkedIn de la société" style="margin:6px 0">
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" id="okLi" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
+          ${d.linkedin_corrige !== "aucune" ? `<button class="btn ghost" id="pasLi" type="button" style="padding:6px 10px;font-size:15px" title="La page affichée n'est pas la bonne et la société n'en a pas : elle sera écartée à la relance">Pas de page</button>` : ""}
+          ${d.linkedin_corrige ? `<button class="btn ghost" id="razLi" type="button" style="padding:6px 10px;font-size:15px">Retirer la correction</button>` : ""}
+          <button class="btn ghost" id="annLi" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
+        </div>
         </div>
       <div class="fait"><span>Flexoffice</span>
         <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:16px;cursor:pointer">
@@ -785,6 +813,7 @@ function ecranSociete() {
       message(`Fiche INSEE relue : ${r.raison_sociale || "raison sociale inconnue"}${r.statut ? " (" + r.statut + ")" : ""}.`);
     } catch (e) { $("#relireSiren").disabled = false; $("#msgSiren").className = "msg err"; $("#msgSiren").textContent = e.message; }
   };
+  lierLi(); lierSite();
   $("#corrSiren").onclick = () => { $("#panSiren").hidden = false; $("#corrSiren").hidden = true; $("#nouveauSiren").focus(); };
   $("#annSiren").onclick = () => { $("#panSiren").hidden = true; $("#corrSiren").hidden = false; };
   $("#okSiren").onclick = async () => {
@@ -1013,14 +1042,12 @@ function finAdmin(x, i) {
   return e === "à traiter"
     ? `<span class="pill">à traiter</span>
        <div class="boutons"><button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Ajouter à cette société" : "Valider"}</button>
-       <button class="btn ghost" data-s="${i}" data-etat="écarté">Écarter</button>
-       <button class="btn ghost" data-s="${i}" data-etat="">Enregistrer</button></div>`
+       <button class="btn ghost" data-s="${i}" data-etat="écarté">Écarter</button></div>`
     : `<span class="pill ${e === "prêt pour HubSpot" ? "ok" : e === "écarté" ? "ko" : ""}">${esc(e === "prêt pour HubSpot" ? (ailleurs ? "à ajouter" : "validé") : e)}${x.le ? " le " + esc(x.le.slice(0,10)) : ""}</span>
        <div class="boutons">${e === "écarté"
          ? `<button class="btn primary" data-s="${i}" data-etat="prêt pour HubSpot">${ailleurs ? "Finalement, l'ajouter" : "Finalement, valider"}</button>`
          : `<button class="btn ghost" data-s="${i}" data-etat="écarté">Finalement, écarter</button>`}
-       <button class="btn ghost" data-s="${i}" data-etat="à traiter">Remettre à traiter</button>
-       <button class="btn ghost" data-s="${i}" data-etat="">Enregistrer</button></div>`;
+       <button class="btn ghost" data-s="${i}" data-etat="à traiter">Remettre à traiter</button></div>`;
 }
 function ecranContacts() {
   const d = info.data || {};
@@ -1076,7 +1103,7 @@ function ecranContacts() {
     </div>
     <h3>Nouveaux contacts <span class="pill">${fiches.length}</span></h3>
     <div id="nouveaux">${fiches.length ? tableSaisie(fiches, info.roles || [], finAdmin, "Décision") : `<p class="msg">Aucun nouveau dirigeant.${info.pourquoi_aucun ? `<br><b>Pourquoi :</b> ${esc(info.pourquoi_aucun)}` : ""}</p>`}</div>
-    ${fiches.length ? `<p class="note">Pour les runs que vous lancez, validez ou écartez ici directement. Pour ceux des négos, la décision leur revient dans <a href="/v3/contacts">Nouveaux contacts</a> (vous y voyez aussi tout).</p>` : ""}`;
+    ${fiches.length ? `<p class="note">« Valider » et « Écarter » enregistrent aussi vos corrections (e-mail, téléphone, fonction…).</p>` : ""}`;
   const brancherAdmin = () => document.querySelectorAll("#nouveaux [data-s]").forEach(b => b.onclick = () =>
     sauverContact(fiches, +b.dataset.s, b.dataset.etat || null, info.roles || [], finAdmin, () => brancherAdmin()));
   brancherAdmin(); brancherLot(fiches, info.roles || [], finAdmin, () => brancherAdmin());

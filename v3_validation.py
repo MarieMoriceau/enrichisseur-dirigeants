@@ -345,7 +345,26 @@ def _props(pg: dict) -> dict:
             "source_bail": MEM._val(p, "Source début de bail"), "source_flex": MEM._val(p, "Source opérateur flex"),
             "linkedin_corrige": MEM._val(p, "LinkedIn corrigé"),   # page corrigée pas encore relancée (la relance crée une fiche neuve)
             "doublons_pd": MEM._val(p, "Doublons Pipedrive"),      # décisions sur les fiches Pipedrive en double (01/12)
-            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé")}   # journal de l'envoi direct dans Pipedrive (01/12)
+            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé"),   # journal de l'envoi direct dans Pipedrive (01/12)
+            **site_corrige_de(MEM._val(p, "Domaine"), MEM._val(p, "Site corrigé"))}
+
+
+def site_corrige_de(domaine: str, brut: str) -> dict:
+    """Site corrigé à la main (03/12) : JSON {"avant", "aucun", "par", "le"} dans « Site corrigé ».
+    « aucun » = la société n'a pas de site : domaine vide partout (exports, envoi Pipedrive), sans repli sur le JSON."""
+    c = _json(brut, {}) if brut else {}
+    return {"site_corrige": c, "sans_site": bool(c.get("aucun")), "domaine": "" if c.get("aucun") else domaine}
+
+
+RE_DOMAINE = re.compile(r"(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+
+
+def domaine_propre(saisie: str) -> str:
+    """« https://www.Exemple.fr/contact » → « exemple.fr » ; "" si ce n'est pas un nom de domaine."""
+    d = re.sub(r"^[a-z]+://", "", str(saisie or "").strip().lower())
+    d = re.split(r"[/?#\s]", d, 1)[0].split("@")[-1].split(":")[0]
+    d = re.sub(r"^www\d?\.", "", d).strip(".")
+    return d if RE_DOMAINE.fullmatch(d) else ""
 
 
 # Lecture complète de la mémoire partagée (01/12/2026). L'écran de validation lançait deux lectures complètes à la fois
@@ -644,6 +663,42 @@ async def valider_contacts_crm(page_id: str, req: Request):
                            "telephone", "role", "le")}})
     return await _maj(page_id, {**await valide_par(req), "Validation": {"select": {"name": "Contacts validés"}},
                                 "Décisions contacts": MEM._txts(json.dumps(decisions, ensure_ascii=False))})
+
+
+@router.post("/v3/validation/api/site/{page_id}")
+async def corriger_site(page_id: str, req: Request):
+    """Site internet de la société faux ou manquant (03/12). Corps : {"site": "exemple.fr"} ;
+    {"aucun": true} = la société n'a pas de site ; {"retirer": true} = revenir au site trouvé par l'outil.
+    Écrit la colonne « Domaine » (celle qu'utilisent exports, envoi Pipedrive et la mémoire) ;
+    l'ancien site est gardé dans « Site corrigé » (JSON)."""
+    if (x := await refus_societe(req, page_id)):
+        return x
+    b = await req.json()
+    info = await _une(page_id)
+    if not info:
+        return JSONResponse({"erreur": "société introuvable"}, 404)
+    avant_corr = info.get("site_corrige") or {}
+    trouve = avant_corr.get("avant", info.get("domaine", "")) if avant_corr else info.get("domaine", "")
+    if b.get("retirer"):
+        nouveau, corr = trouve, None
+    elif b.get("aucun"):
+        nouveau, corr = "", {"avant": trouve, "aucun": True}
+    else:
+        nouveau = domaine_propre(b.get("site"))
+        if not nouveau:
+            return JSONResponse({"erreur": "site illisible : saisissez par ex. exemple.fr"}, 400)
+        corr = {"avant": trouve, "aucun": False}
+    if not await assurer_colonne("Site corrigé"):
+        return JSONResponse({"erreur": "Notion refuse de créer la colonne « Site corrigé »"}, 502)
+    if corr is not None:
+        qui = await moi(req)
+        corr |= {"par": (qui["membre"] or {}).get("prenom") or qui["mail"] or qui["role"],
+                 "le": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    maj = await _maj(page_id, {"Domaine": MEM._txt(nouveau),
+                               "Site corrigé": MEM._txt(json.dumps(corr, ensure_ascii=False) if corr else "")})
+    if isinstance(maj, JSONResponse):
+        return maj
+    return {"ok": True, "domaine": nouveau, "sans_site": bool(corr and corr.get("aucun")), "site_corrige": corr or {}}
 
 
 # ───────────────────────── écran négos : nouveaux contacts ─────────────────────────
