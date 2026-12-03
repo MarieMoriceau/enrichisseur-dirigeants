@@ -483,17 +483,17 @@ async def sirene_flex(page_id: str, req: Request, adresse: str = "", autres: str
     """Fiche de validation : ce que SIRENE dit pour l'adresse des bureaux affichée.
     - opérateur de flex (centre déclaré à cette adresse) ; enregistré si Flexoffice est déjà coché ;
     - début de bail = date de création de l'établissement de la société à cette adresse exacte (siège ou secondaire) ;
-      enregistré tout de suite si la case est vide (admin).
+      enregistré tout de suite si la case est vide (admin, ou négo sur ses sociétés depuis le 03/12).
     `autres` : les autres adresses de la fiche (séparées par « | »), pour retrouver un code postal manquant.
     `relire=1` : l'adresse cochée a changé. Ce que SIRENE avait rempli pour l'ancienne adresse (source « SIRENE… »)
     est recalculé pour la nouvelle, ou effacé si SIRENE n'a rien ; les saisies à la main et le « (aucun) » restent.
     La case Flexoffice n'est jamais touchée. Réponse : `etat` = valeurs enregistrées après passage."""
-    if (x := VALID._refus(req, "negos")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
     info = await VALID._une(page_id) or {}
-    admin = VALID.role(req) == "admin"
+    admin = True                                      # refus_societe a vérifié : admin ou négo de la société
     if relire:
         return await _relire_adresse(page_id, info, adresse, autres, admin)
     op = (info.get("operateur_flex") or "").strip()
@@ -517,7 +517,7 @@ async def sirene_flex(page_id: str, req: Request, adresse: str = "", autres: str
         source = (f"SIRENE : {'siège' if r['siege'].startswith('oui') else 'établissement secondaire'} "
                   f"créé à cette adresse le {j[8:10]}/{j[5:7]}/{j[:4]}")
         rep.update(date=j, source_date=source)
-        if VALID.role(req) == "admin" and await VALID.assurer_colonne("Début de bail", "date"):
+        if await VALID.assurer_colonne("Début de bail", "date"):
             props = {"Début de bail": {"date": {"start": j}}}
             if await VALID.assurer_colonne("Source début de bail"):
                 props["Source début de bail"] = MEM._txt(source)
@@ -525,14 +525,14 @@ async def sirene_flex(page_id: str, req: Request, adresse: str = "", autres: str
             rep["date_ecrite"] = True
     if not op:
         rep.update(operateur=r["operateur"], indice=r["indice"], source=source_operateur(r["indice"]) if r["operateur"] else "")
-        if r["operateur"] and info.get("flexoffice") and VALID.role(req) == "admin" \
+        if r["operateur"] and info.get("flexoffice") \
                 and await VALID.assurer_colonne("Opérateur flex"):
             await VALID._maj(page_id, await props_operateur(r["operateur"], rep["source"]))
             rep["enregistre"] = True
     elif op != "(aucun)" and not info.get("source_flex") and r["operateur"] \
             and r["operateur"].lower() == rep["operateur"].lower():
         rep["source"] = source_operateur(r["indice"])     # opérateur enregistré avant qu'on garde sa source
-        if VALID.role(req) == "admin" and await VALID.assurer_colonne("Source opérateur flex"):
+        if await VALID.assurer_colonne("Source opérateur flex"):
             await VALID._maj(page_id, {"Source opérateur flex": MEM._txt(rep["source"])})
     return rep
 

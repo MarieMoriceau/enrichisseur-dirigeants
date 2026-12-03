@@ -1742,7 +1742,7 @@ async def relancer_lancement(req: Request, lancement: str = "", confirmer: int =
 async def corriger_nom(page_id: str, req: Request):
     """Admin : corrige le nom d'une société mal saisi en prospection (« Godim » pour « Godin Associés »).
     Change le titre et le nom normalisé de la fiche ; une relance cherchera ensuite sous ce nom. Corps : {"nom": "…"}."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -1761,7 +1761,7 @@ async def corriger_page_linkedin(page_id: str, req: Request):
     """Admin : la page LinkedIn de la société est fausse (« CA EXPERTISES » à Écully pour CAA EXPERTISE).
     Corps : {"url": "https://www.linkedin.com/company/…"} ; {"url": ""} retire la correction.
     La page corrigée passe avant toute autre à la prochaine « Relancer cette société »."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -1862,8 +1862,9 @@ async def _relancer(req: Request, pages: list, confirmer: bool, origine: str):
 @router.post("/v3/validation/api/relancer/{page_id}")
 async def relancer_une(page_id: str, req: Request):
     """Admin : bouton « Relancer cette société » (après correction du nom ou du SIREN). Compte LinkedIn « négos »
-    (celui de Lionel) depuis le 02/12 : part tout de suite, dans la file d'attente de ce compte."""
-    if (x := VALID._refus(req, "admin")):
+    (celui de Lionel) depuis le 02/12 : part tout de suite, dans la file d'attente de ce compte.
+    Ouvert aux négos pour leurs sociétés depuis le 03/12."""
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     return await _relancer(req, [page_id], True, PLAN.NEGOS)
 
@@ -1929,7 +1930,7 @@ async def profils_restants(req: Request, lancement: str = "", confirmer: int = 0
 async def base_quali_lire(page_id: str, req: Request):
     """Admin : « Base quali » de la société. crm = valeur lue maintenant dans Pipedrive (sinon celle du fichier),
     retenue = valeur enregistrée dans l'outil, options = choix de la liste déroulante Pipedrive (vide = texte libre)."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -1947,7 +1948,7 @@ async def base_quali_lire(page_id: str, req: Request):
 @router.post("/v3/validation/api/base-quali/{page_id}")
 async def base_quali_ecrire(page_id: str, req: Request):
     """Admin : enregistre la « Base quali » retenue (rien n'est écrit dans Pipedrive). Corps : {"valeur": "…"}."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -1965,7 +1966,7 @@ async def base_quali_ecrire(page_id: str, req: Request):
 async def debut_bail_ecrire(page_id: str, req: Request):
     """Admin : date de début du bail des bureaux, saisie à la main quand on la connaît.
     Corps : {"date": "2024-03-01"} ; date vide = on efface."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -2020,7 +2021,7 @@ async def flexoffice_fichier(req: Request, lancement: str = "", confirmer: int =
 @router.post("/v3/validation/api/flexoffice/{page_id}")
 async def flexoffice_ecrire(page_id: str, req: Request):
     """Admin : case « Flexoffice » (la société est en bureau flexible). Corps : {"coche": true}."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -2050,7 +2051,7 @@ async def operateur_flex_ecrire(page_id: str, req: Request):
     """Admin : {"operateur": "Morning"} enregistre l'opérateur saisi à la main (sûr, coche Flexoffice) ;
     {"retirer": true} retire l'opérateur (SIRENE ne le repropose plus) ; {"retirer": false} efface la décision pour
     relancer la lecture SIRENE."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -2078,7 +2079,7 @@ async def corriger_siren(page_id: str, req: Request):
     """Admin : remplace un SIREN faux. Le nouveau est contrôlé (9 chiffres, clé) et sa fiche INSEE est relue.
     Corps : {"siren": "123456789"} ; {"siren": <le même>, "relire": true} relit seulement la fiche INSEE.
     L'ancien SIREN est gardé dans « SIREN corrigé » (JSON) pour l'historique."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)

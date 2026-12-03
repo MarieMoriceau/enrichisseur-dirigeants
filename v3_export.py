@@ -124,7 +124,8 @@ def _tables(socs: list) -> dict:
             if s.get("doublons_pd") and (s["data"] or {}).get("id") else s for s in socs]   # fiche fusionnée → fiche gardée
     validees =[s for s in socs if s["validation"] in ("Société validée", "Contacts validés")]
     ecartees = [s for s in socs if s["validation"] == "Écartée"]
-    domaine_de = {s["page"]: s["domaine"] or (s["data"] or {}).get("domaine", "") for s in socs}
+    # « pas de site » confirmé à la main (03/12) : vide, sans repli sur le site trouvé par l'outil
+    domaine_de = {s["page"]: "" if s.get("sans_site") else s["domaine"] or (s["data"] or {}).get("domaine", "") for s in socs}
     t = {"ecartees_n": len(ecartees)}
 
     # ── sociétés
@@ -141,7 +142,8 @@ def _tables(socs: list) -> dict:
             s.get("debut_bail", ""), "oui" if s.get("flexoffice") else "",
             (s.get("operateur_flex") or "").replace("(aucun)", "").replace(" (probable)" if s.get("flexoffice") else "(probable)",
                                                     "" if s.get("flexoffice") else "(à confirmer)").strip(),
-            d.get("id", ""), _date(s["validee"])], _adresse=s["adresse_retenue"], _page=s["page"]))
+            d.get("id", ""), _date(s["validee"])], _adresse=s["adresse_retenue"], _page=s["page"],
+            _sans_site=bool(s.get("sans_site"))))
 
     # ── contacts (nouveaux validés par les négos)
     t["new"], t["exist"] = [], []
@@ -631,7 +633,7 @@ async def phoning(req: Request, lancement: str = ""):
     for s in sorted(socs, key=lambda s: (s["nom"] or "").lower()):
         d0 = s["data"] or {}
         adresse = s.get("adresse_retenue") or d0.get("adresse_proposee") or d0.get("adresse_crm") or ""
-        soc = [s["nom"], s.get("domaine") or d0.get("domaine", ""), adresse, d0.get("effectif_linkedin", "")]
+        soc = [s["nom"], "" if s.get("sans_site") else s.get("domaine") or d0.get("domaine", ""), adresse, d0.get("effectif_linkedin", "")]
         # nouveaux contacts validés
         dirs = {VALID.cle_contact(x): x for x in VALID.nouveaux_dirigeants(d0)}
         for cle, e in s["nouveaux"].items():

@@ -109,6 +109,10 @@ def _org_corps(l: dict, champs: dict, creation: bool) -> tuple:
         corps[ch("annee_bail")["cle"]] = bail
     if l.get("Date validation société") and l.get("_adresse") and ch("adresse_verifiee"):
         corps[ch("adresse_verifiee")["cle"]] = l["Date validation société"]
+    if l.get("_sans_site") and not creation:           # « pas de site » confirmé à la main (03/12) : on vide le site faux
+        corps["website"] = None
+        if ch("site"):
+            corps[ch("site")["cle"]] = None
     if l.get("Effectif LinkedIn") not in (None, "") and not ch("effectif"):
         absents.append("Effectif LinkedIn (pas de champ dans Pipedrive)")
     return corps, absents
@@ -335,6 +339,8 @@ def _lisible(op: dict, champs: dict) -> dict:
     # listes déroulantes : le libellé (« LNB ») plutôt que le numéro interne de Pipedrive (« 242 »), 01/12
     libelles = {v["cle"]: v.get("libelles") or {} for v in champs.values() if isinstance(v, dict) and v.get("libelles")}
     def texte(k, v):
+        if v is None:
+            return "(vidé)"
         if k in libelles and v not in (None, ""):
             return ", ".join(libelles[k].get(x.strip(), x.strip()) for x in str(v).split(","))
         return v

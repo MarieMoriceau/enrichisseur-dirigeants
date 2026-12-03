@@ -132,7 +132,8 @@ def test_negos_ne_voient_que_les_leurs(monkeypatch):
     noms = {s["nom"]: s for s in c.get("/v3/contacts/api/societes").json()["societes"]}
     assert set(noms) == {"Alan", "Lancée par Marine"}
     assert noms["Alan"]["attribue_a"] == ["Marine", "Richard"]          # « aussi suivie par Richard » à l'écran
-    assert c.get("/v3/validation/api/societes").status_code == 403      # pas admin
+    # depuis le 03/12 : l'écran de validation aussi, limité à ses sociétés (Écartée comprise : elle peut la revoir)
+    assert {s["nom"] for s in c.get("/v3/validation/api/societes").json()["societes"]} == {"Alan", "Lancée par Marine", "Écartée"}
 
 
 def test_admin_voit_tout_avec_non_attribue(monkeypatch):

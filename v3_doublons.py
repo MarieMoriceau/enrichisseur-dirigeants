@@ -154,7 +154,7 @@ def id_garde(s: dict, org_id: str) -> str:
 
 @router.get("/v3/validation/api/doublons/{page_id}")
 async def lire(page_id: str, req: Request):
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):     # négos : leurs sociétés (03/12)
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -177,7 +177,7 @@ async def lire(page_id: str, req: Request):
 async def decider(page_id: str, req: Request):
     """Corps : {"action": "fusionner", "garder": "123", "fusionner": ["456"], "confirmer": true}
     ou {"action": "pas un doublon", "ids": ["456"]}."""
-    if (x := VALID._refus(req, "admin")):
+    if (x := await VALID.refus_societe(req, page_id)):     # négos : leurs sociétés (03/12)
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)

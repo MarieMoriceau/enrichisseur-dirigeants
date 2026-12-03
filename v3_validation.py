@@ -162,6 +162,36 @@ def _refus(req: Request, besoin: str):
     return RedirectResponse(f"/v3/connexion?suite={quote(req.url.path)}" + ("&refus=1" if r else ""), 303)
 
 
+async def refus_societe(req: Request, page_id: str):
+    """Actions sur UNE société de l'écran de validation (valider, corriger SIREN / LinkedIn / nom, contacts CRM,
+    doublons, relance…). Admin : toutes. Négo (depuis le 03/12) : seulement ses sociétés, même règle que son écran.
+    Renvoie None si c'est permis, sinon la réponse d'erreur."""
+    qui = await moi(req)
+    if qui["role"] == "admin":
+        return None
+    if qui["role"] != "negos":
+        return _refus(req, "admin")
+    if not RE_PAGE.fullmatch(page_id or ""):
+        return JSONResponse({"erreur": "identifiant invalide"}, 400)
+    info = await _une(page_id)
+    if not info or not visible_par(qui, info):
+        # 404 et pas 403 : l'écran renvoie vers la connexion sur un 403
+        return JSONResponse({"erreur": "société introuvable ou attribuée à un autre négo"}, 404)
+    return None
+
+
+async def valide_par(req: Request) -> dict:
+    """Colonne « Validée par » (prénom, sinon e-mail) : depuis que les négos valident aussi la société (03/12)."""
+    try:                                         # jamais bloquant : la validation passe même si Notion refuse la colonne
+        if not await assurer_colonne("Validée par"):
+            return {}
+        qui = await moi(req)
+    except Exception as e:
+        print(f"[V3 VALIDATION] « Validée par » : {e}")
+        return {}
+    return {"Validée par": MEM._txt((qui["membre"] or {}).get("prenom") or qui["mail"] or qui["role"])}
+
+
 SUITES = ("/v3/validation", "/v3/contacts")
 LIEN_MINUTES = 15
 _DERNIER_ENVOI = {}                      # e-mail → heure du dernier lien envoyé (un lien par minute au plus)
@@ -199,7 +229,7 @@ MESSAGES = {
 
 
 @router.get("/v3/connexion", response_class=HTMLResponse)
-async def connexion(suite: str = "/v3/contacts", refus: str = "", erreur: str = "", info: str = "", retire: str = ""):
+async def connexion(suite: str = "/v3/validation", refus: str = "", erreur: str = "", info: str = "", retire: str = ""):
     import html as _h
     cle = info or erreur or ("refus" if refus else "") or ("retire" if retire else "")
     if erreur == "1":
@@ -208,15 +238,15 @@ async def connexion(suite: str = "/v3/contacts", refus: str = "", erreur: str = 
     await EQ.membres()
     if EQ.erreur():
         genre, msg = "err", EQ.erreur()
-    suite = suite if suite in SUITES else "/v3/contacts"
+    suite = suite if suite in SUITES else "/v3/validation"
     return (_page_html("connexion.html").replace("{{SUITE}}", suite).replace("{{MSG}}", _h.escape(msg))
             .replace("{{MSG_CLASSE}}", genre))
 
 
 @router.post("/v3/connexion/lien")
-async def demander_lien(req: Request, mail: str = Form(""), suite: str = Form("/v3/contacts")):
+async def demander_lien(req: Request, mail: str = Form(""), suite: str = Form("/v3/validation")):
     import v3_suivi as SUIVI
-    suite = suite if suite in SUITES else "/v3/contacts"
+    suite = suite if suite in SUITES else "/v3/validation"
     mail = mail.strip().lower()
     retour = lambda cle: RedirectResponse(f"/v3/connexion?suite={quote(suite)}&info={cle}", 303)
     m = EQ.par_mail(await EQ.membres(forcer=True), mail)
@@ -242,15 +272,13 @@ async def demander_lien(req: Request, mail: str = Form(""), suite: str = Form("/
 
 
 @router.get("/v3/connexion/lien")
-async def ouvrir_lien(t: str = "", suite: str = "/v3/contacts"):
-    suite = suite if suite in SUITES else "/v3/contacts"
+async def ouvrir_lien(t: str = "", suite: str = "/v3/validation"):
+    suite = suite if suite in SUITES else "/v3/validation"
     mail = _lire_lien(t)
     m = EQ.par_mail(await EQ.membres(forcer=True), mail) if mail else {}
     if not m or not (m["nego"] or m["admin"]):
         return RedirectResponse(f"/v3/connexion?suite={quote(suite)}&info={'expire' if not mail else 'inconnu'}", 303)
-    r = "admin" if m["admin"] else "nego"
-    if suite == "/v3/validation" and r != "admin":
-        suite = "/v3/contacts"
+    r = "admin" if m["admin"] else "nego"           # depuis le 03/12 les négos ont aussi /v3/validation (leurs sociétés)
     rep = RedirectResponse(suite, 303)
     rep.set_cookie(COOKIE, _jeton(r, mail), max_age=60 * 60 * 24 * 30, httponly=True, samesite="lax", secure=True)
     return rep
@@ -305,7 +333,7 @@ def _props(pg: dict) -> dict:
             "perimetre": MEM._val(p, "Périmètre"), "traitee": MEM._val(p, "Traitée le")[:10], "lancement": MEM._val(p, "Lancement"),
             "effectif": nb("Effectif LinkedIn"), "nb_nouveaux": nb("Nb nouveaux contacts"), "nb_prets": nb("Nb prêts HubSpot"),
             "validation": MEM._val(p, "Validation") or "À valider", "adresse_retenue": MEM._val(p, "Adresse retenue"),
-            "source_retenue": MEM._val(p, "Source adresse retenue"), "validee": MEM._val(p, "Validée le")[:10],
+            "source_retenue": MEM._val(p, "Source adresse retenue"), "validee": MEM._val(p, "Validée le")[:10], "validee_par": MEM._val(p, "Validée par"),
             "decisions": MEM._val(p, "Décisions contacts"), "nouveaux": MEM._val(p, "Nouveaux contacts"),
             "hubspot": MEM._val(p, "Envoyée à HubSpot le")[:10], "lance_par": MEM._val(p, "Lancé par"),
             "negos": MEM._val(p, "Négos"),
@@ -317,7 +345,26 @@ def _props(pg: dict) -> dict:
             "source_bail": MEM._val(p, "Source début de bail"), "source_flex": MEM._val(p, "Source opérateur flex"),
             "linkedin_corrige": MEM._val(p, "LinkedIn corrigé"),   # page corrigée pas encore relancée (la relance crée une fiche neuve)
             "doublons_pd": MEM._val(p, "Doublons Pipedrive"),      # décisions sur les fiches Pipedrive en double (01/12)
-            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé")}   # journal de l'envoi direct dans Pipedrive (01/12)
+            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé"),   # journal de l'envoi direct dans Pipedrive (01/12)
+            **site_corrige_de(MEM._val(p, "Domaine"), MEM._val(p, "Site corrigé"))}
+
+
+def site_corrige_de(domaine: str, brut: str) -> dict:
+    """Site corrigé à la main (03/12) : JSON {"avant", "aucun", "par", "le"} dans « Site corrigé ».
+    « aucun » = la société n'a pas de site : domaine vide partout (exports, envoi Pipedrive), sans repli sur le JSON."""
+    c = _json(brut, {}) if brut else {}
+    return {"site_corrige": c, "sans_site": bool(c.get("aucun")), "domaine": "" if c.get("aucun") else domaine}
+
+
+RE_DOMAINE = re.compile(r"(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+
+
+def domaine_propre(saisie: str) -> str:
+    """« https://www.Exemple.fr/contact » → « exemple.fr » ; "" si ce n'est pas un nom de domaine."""
+    d = re.sub(r"^[a-z]+://", "", str(saisie or "").strip().lower())
+    d = re.split(r"[/?#\s]", d, 1)[0].split("@")[-1].split(":")[0]
+    d = re.sub(r"^www\d?\.", "", d).strip(".")
+    return d if RE_DOMAINE.fullmatch(d) else ""
 
 
 # Lecture complète de la mémoire partagée (01/12/2026). L'écran de validation lançait deux lectures complètes à la fois
@@ -434,25 +481,36 @@ def _page_html(nom: str) -> str:
 # ───────────────────────── écran admin : société + contacts CRM ─────────────────────────
 @router.get("/v3/validation", response_class=HTMLResponse)
 async def page_admin(req: Request):
-    return _refus(req, "admin") or HTMLResponse(_page_html("validation.html"))
+    """Admin : tout. Négo (depuis le 03/12) : le même écran, limité à ses sociétés, sans les outils admin
+    (exports, envoi Pipedrive, partis, relances en masse)."""
+    import html as _h
+    x, qui = await _refus_negos(req)
+    if x:
+        return x
+    m = qui["membre"] or {}
+    return HTMLResponse(_page_html("validation.html").replace("{{ROLE}}", qui["role"])
+                        .replace("{{MOI}}", _h.escape(m.get("prenom", "") if qui["role"] == "negos" else "")))
 
 
 @router.get("/v3/validation/api/societes")
 async def admin_societes(req: Request):
-    if (x := _refus(req, "admin")):
-        return x
+    x, qui = await _refus_negos(req)
+    if x:
+        return _refus(req, "admin")
     try:
         toutes = await _toutes(RECENT)
     except RuntimeError as e:
         return JSONResponse({"erreur": str(e)}, 502)
-    liste = await EQ.membres()
-    return {"societes": [avec_attribution(_sans_listes(s), liste) for s in toutes],
+    liste = qui["equipe"] or await EQ.membres()
+    if qui["role"] != "admin":
+        toutes = [s for s in toutes if visible_par(qui, s)]
+    return {"societes": [avec_attribution(_sans_listes(s), liste) for s in toutes], "role": qui["role"],
             "negos": [m["prenom"] for m in EQ.actifs(liste) if m["nego"]], "equipe_erreur": EQ.erreur()}
 
 
 @router.get("/v3/validation/api/societe/{page_id}")
 async def admin_societe(page_id: str, req: Request):
-    if (x := _refus(req, "admin")):
+    if (x := await refus_societe(req, page_id)):
         return x
     if not RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -531,7 +589,7 @@ async def _assurer_colonnes_ecart():
 
 @router.post("/v3/validation/api/societe/{page_id}")
 async def valider_societe(page_id: str, req: Request):
-    if (x := _refus(req, "admin")):
+    if (x := await refus_societe(req, page_id)):
         return x
     if not RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -568,6 +626,7 @@ async def valider_societe(page_id: str, req: Request):
     if statut == "Société validée":
         props["Adresse retenue"] = MEM._txt(adresse)
         props["Source adresse retenue"] = {"select": {"name": source}} if source else {"select": None}
+    props |= await valide_par(req)
     maj = await _maj(page_id, props)
     if statut == "Société validée" and not isinstance(maj, JSONResponse):
         import v3_sirene as SIRENE                     # début de bail et opérateur de flex d'après SIRENE (cases vides seulement)
@@ -577,7 +636,7 @@ async def valider_societe(page_id: str, req: Request):
 
 @router.post("/v3/validation/api/contacts/{page_id}")
 async def valider_contacts_crm(page_id: str, req: Request):
-    if (x := _refus(req, "admin")):
+    if (x := await refus_societe(req, page_id)):
         return x
     if not RE_PAGE.fullmatch(page_id):
         return JSONResponse({"erreur": "identifiant invalide"}, 400)
@@ -602,8 +661,44 @@ async def valider_contacts_crm(page_id: str, req: Request):
         decisions.append({"type": t, **{k: str(d.get(k) or "")[:300] for k in
                           ("action", "id", "nom_complet", "fonction", "email", "linkedin", "statut", "societe_actuelle",
                            "telephone", "role", "le")}})
-    return await _maj(page_id, {"Validation": {"select": {"name": "Contacts validés"}},
+    return await _maj(page_id, {**await valide_par(req), "Validation": {"select": {"name": "Contacts validés"}},
                                 "Décisions contacts": MEM._txts(json.dumps(decisions, ensure_ascii=False))})
+
+
+@router.post("/v3/validation/api/site/{page_id}")
+async def corriger_site(page_id: str, req: Request):
+    """Site internet de la société faux ou manquant (03/12). Corps : {"site": "exemple.fr"} ;
+    {"aucun": true} = la société n'a pas de site ; {"retirer": true} = revenir au site trouvé par l'outil.
+    Écrit la colonne « Domaine » (celle qu'utilisent exports, envoi Pipedrive et la mémoire) ;
+    l'ancien site est gardé dans « Site corrigé » (JSON)."""
+    if (x := await refus_societe(req, page_id)):
+        return x
+    b = await req.json()
+    info = await _une(page_id)
+    if not info:
+        return JSONResponse({"erreur": "société introuvable"}, 404)
+    avant_corr = info.get("site_corrige") or {}
+    trouve = avant_corr.get("avant", info.get("domaine", "")) if avant_corr else info.get("domaine", "")
+    if b.get("retirer"):
+        nouveau, corr = trouve, None
+    elif b.get("aucun"):
+        nouveau, corr = "", {"avant": trouve, "aucun": True}
+    else:
+        nouveau = domaine_propre(b.get("site"))
+        if not nouveau:
+            return JSONResponse({"erreur": "site illisible : saisissez par ex. exemple.fr"}, 400)
+        corr = {"avant": trouve, "aucun": False}
+    if not await assurer_colonne("Site corrigé"):
+        return JSONResponse({"erreur": "Notion refuse de créer la colonne « Site corrigé »"}, 502)
+    if corr is not None:
+        qui = await moi(req)
+        corr |= {"par": (qui["membre"] or {}).get("prenom") or qui["mail"] or qui["role"],
+                 "le": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    maj = await _maj(page_id, {"Domaine": MEM._txt(nouveau),
+                               "Site corrigé": MEM._txt(json.dumps(corr, ensure_ascii=False) if corr else "")})
+    if isinstance(maj, JSONResponse):
+        return maj
+    return {"ok": True, "domaine": nouveau, "sans_site": bool(corr and corr.get("aucun")), "site_corrige": corr or {}}
 
 
 # ───────────────────────── écran négos : nouveaux contacts ─────────────────────────
