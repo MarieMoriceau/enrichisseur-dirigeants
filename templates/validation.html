@@ -147,7 +147,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <div class="eyebrow">Equation SIE · Enrichisseur v3</div>
     <h1>Validation des résultats</h1>
     <p class="sub" id="sousTitre">Réservé aux administrateurs (Admin coché dans la table Équipe négos, ou mot de passe admin). Société par société : l'adresse à retenir, puis les contacts déjà au CRM. Rien ne part dans un CRM depuis cette page.
-      <a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/contacts">Écran des négos</a> · <a href="/v3/deconnexion">Se déconnecter</a></p>
+      <a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/deconnexion">Se déconnecter</a></p>
   </div>
 </div></div>
 
@@ -225,7 +225,7 @@ if (NEGO) {
   $id("h1").textContent = "Validation de mes sociétés" + (MOI ? " · " + MOI : "");
   $id("#sousTitre").innerHTML = `Vos sociétés seulement. Pour chacune : l'adresse, le SIREN, la page LinkedIn, les contacts déjà dans Pipedrive, puis les nouveaux contacts. `
     + `Ce que vous validez part dans Pipedrive au prochain envoi. `
-    + `<a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/contacts">Ancien écran « nouveaux contacts »</a> · <a href="/v3/deconnexion">Se déconnecter</a>`;
+    + `<a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/deconnexion">Se déconnecter</a>`;
 }
 function $id(s) { return document.querySelector(s); }
 const ETAPES = ["À valider","Société validée","Contacts validés","Écartée"];

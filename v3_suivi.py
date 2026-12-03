@@ -207,7 +207,7 @@ async def envoyer_resultat(job: dict, excel: bytes | None, nom_fichier: str, exc
     etat = {"terminé": "est terminé", "arrêté": "a été arrêté avant la fin"}.get(job["etat"], "s'est interrompu sur une erreur")
     base = (os.getenv("RENDER_EXTERNAL_URL", "") or "https://enrichisseur-dirigeants.onrender.com").rstrip("/")
     a_valider = job["perimetre"] in ("dirigeants", "tout") and bool(res)
-    LIEN = {"negos": f"À valider ici (écran des négos) : {base}/v3/contacts",
+    LIEN = {"negos": f"À valider ici (vos sociétés et leurs contacts) : {base}/v3/validation",
             "admin": f"À valider ici (écran administrateurs) : {base}/v3/validation"}
 
     def corps(version, ecran="negos"):
@@ -240,7 +240,7 @@ async def envoyer_resultat(job: dict, excel: bytes | None, nom_fichier: str, exc
                 ligne += f", {n_dir} dirigeants trouvés" + (f", dont {n_mail} avec un e-mail" if job["perimetre"] == "tout" else "")
             l += ["", ligne + "."]
         if a_valider:
-            l += ["", f"Validez vos contacts ici : {base}/v3/contacts"]
+            l += ["", f"Validez vos sociétés et leurs contacts ici : {base}/v3/validation"]
         if job.get("report_simple"):
             l += ["", job["report_simple"]]
         if job.get("erreur"):
