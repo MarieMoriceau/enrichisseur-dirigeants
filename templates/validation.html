@@ -146,7 +146,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
   <div>
     <div class="eyebrow">Equation SIE · Enrichisseur v3</div>
     <h1>Validation des résultats</h1>
-    <p class="sub">Réservé aux administrateurs (Admin coché dans la table Équipe négos, ou mot de passe admin). Société par société : l'adresse à retenir, puis les contacts déjà au CRM. Rien ne part dans un CRM depuis cette page.
+    <p class="sub" id="sousTitre">Réservé aux administrateurs (Admin coché dans la table Équipe négos, ou mot de passe admin). Société par société : l'adresse à retenir, puis les contacts déjà au CRM. Rien ne part dans un CRM depuis cette page.
       <a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/contacts">Écran des négos</a> · <a href="/v3/deconnexion">Se déconnecter</a></p>
   </div>
 </div></div>
@@ -217,6 +217,17 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
 </div>
 
 <script>
+// Rôle injecté par le serveur. Négo (depuis le 03/12) : ses sociétés seulement, sans les outils admin.
+const ROLE = "{{ROLE}}", MOI = "{{MOI}}", NEGO = ROLE === "negos";
+if (NEGO) {
+  ["#export", "#envoiPd", "#exportPd", "#partis", "#qui", "#relCorr", "#profils"].forEach(id => { const e = $id(id); if (e) e.hidden = true; });
+  document.title = "Validation de mes sociétés";
+  $id("h1").textContent = "Validation de mes sociétés" + (MOI ? " · " + MOI : "");
+  $id("#sousTitre").innerHTML = `Vos sociétés seulement. Pour chacune : l'adresse, le SIREN, la page LinkedIn, les contacts déjà dans Pipedrive, puis les nouveaux contacts. `
+    + `Ce que vous validez part dans Pipedrive au prochain envoi. `
+    + `<a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/contacts">Ancien écran « nouveaux contacts »</a> · <a href="/v3/deconnexion">Se déconnecter</a>`;
+}
+function $id(s) { return document.querySelector(s); }
 const ETAPES = ["À valider","Société validée","Contacts validés","Écartée"];
 // Libellés affichés : deux files de travail distinctes (sociétés, puis contacts), les valeurs Notion ne changent pas
 const LIB = {"À valider":"Sociétés à valider","Société validée":"Contacts à valider","Contacts validés":"Terminées","Écartée":"Écartées","Toutes":"Toutes"};
@@ -250,7 +261,7 @@ async function charger() {
 // Fiches dont la page LinkedIn a été corrigée et pas encore relancée
 function dessinerRelCorr() {
   const n = SOC.filter(s => s.linkedin_corrige && s.validation !== "Écartée").length;
-  $("#relCorr").hidden = !n;
+  $("#relCorr").hidden = !n || NEGO;
   $("#relCorr").textContent = `🔁 Relancer ${n > 1 ? "les " + n + " fiches" : "la fiche"} à page LinkedIn corrigée`;
 }
 $("#relCorr").onclick = async () => {
@@ -370,7 +381,7 @@ $("#qui").onchange = () => { dessinerFiltres(); dessinerListe(); };
 function lienPhoning() {
   const f = $("#fichier").value, a = $("#phoning");
   a.hidden = !f; if (f) a.href = "/v3/contacts/api/phoning?lancement=" + encodeURIComponent(f);
-  $("#profils").hidden = !f; $("#profilsMsg").textContent = "";
+  $("#profils").hidden = !f || NEGO; $("#profilsMsg").textContent = "";
 }
 /* profils LinkedIn des contacts CRM « à vérifier » jamais lus (plafond de 80 par lancement) : aperçu, puis lecture */
 let prTimer = null;
@@ -582,7 +593,7 @@ function ecranSociete() {
       <button class="btn primary" id="okSoc">Valider la société</button>
       <button class="btn ghost" id="koSoc">Écarter…</button>
       ${info.validation !== "À valider" ? `<button class="btn ghost" id="raz">Remettre à valider</button>` : ""}
-      <button class="btn ghost" id="relance" title="Après une correction du nom, du SIREN ou de la page LinkedIn : nouvelle recherche du site, de LinkedIn, des dirigeants et des e-mails (compte LinkedIn de Marie)">Relancer cette société</button>
+      <button class="btn ghost" id="relance" title="Après une correction du nom, du SIREN ou de la page LinkedIn : nouvelle recherche du site, de LinkedIn, des dirigeants et des e-mails (compte LinkedIn « négos », celui de Lionel)">Relancer cette société</button>
       <span class="msg" id="msg"></span>
     </div>
     <div class="ecart" id="panEcart" hidden>
@@ -1162,7 +1173,7 @@ $("#epApercu").onclick = async () => {
 };
 $("#epEssai").onclick = () => confirm("Envoyer dans Pipedrive les 50 premières opérations montrées dans le tableau ?") && lancerEnvoi({lot: "essai"});
 $("#epTout").onclick = () => confirm("Envoyer dans Pipedrive toutes les opérations de l'aperçu ?") && lancerEnvoi({lot: "tout"});
-epSuivre();
+if (!NEGO) epSuivre();
 function suivrePipedrive(e) {
   const sel = $("#xpOnglet");
   if (!sel.options.length && (e.onglets_pipedrive || []).length)
@@ -1193,7 +1204,7 @@ $("#xMail").onclick = async () => {
     else { $("#xMsg").textContent = `Envoyé à ${r.envoye_a.join(", ")}.`; $("#xMail").disabled = false; }
   } catch (e) { $("#xMsg").className = "msg err"; $("#xMsg").textContent = e.message; $("#xMail").disabled = false; }
 };
-suivreExport();
+if (!NEGO) suivreExport();
 
 /* ─────────── contacts partis : nouvelle société, poste, e-mail ─────────── */
 let PARTIS = [], pTous = false, pTimer = null;
@@ -1249,7 +1260,7 @@ $("#pLancer").onclick = async () => {
   $("#pLancer").disabled = false; partis();
 };
 $("#pArreter").onclick = async () => { await api("/v3/validation/api/partis/arreter", {}); partis(); };
-partis();
+if (!NEGO) partis();
 charger();
 </script>
 </body>

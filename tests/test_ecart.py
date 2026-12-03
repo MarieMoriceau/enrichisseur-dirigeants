@@ -38,7 +38,7 @@ def test_ecarter_a_supprimer(monkeypatch):
                                                          "motifs": ["Hors Île-de-France", "bidon"], "motif_libre": "  siège à Lyon "})
     assert r.status_code == 200, r.text
     assert envois[0][0] == "PATCH" and "/databases/" in envois[0][1]          # colonnes créées une fois
-    props = envois[1][2]["properties"]
+    props = next(e[2]["properties"] for e in envois if "/pages/" in e[1])     # (colonne « Validée par » créée avant, 03/12)
     assert props["Écartée pour"] == {"select": {"name": "À supprimer de la base"}}
     assert props["Motif écart"]["rich_text"][0]["text"]["content"] == "Hors Île-de-France · siège à Lyon"
     assert r.json()["decision_ecart"] == "À supprimer de la base"
