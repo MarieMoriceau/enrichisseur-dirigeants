@@ -198,6 +198,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
   <aside class="card liste" aria-label="Sociétés">
     <div class="filtres" id="filtres" role="group" aria-label="Filtrer par étape"></div>
     <select id="qui" aria-label="Négociateur" style="margin-bottom:8px"><option value="">Tous les négos</option></select>
+    <input id="chFichier" type="search" placeholder="Chercher un fichier : nom ou numéro (4103…)" aria-label="Chercher un fichier" style="margin-bottom:4px;width:100%;box-sizing:border-box">
     <select id="fichier" aria-label="Fichier lancé" style="margin-bottom:8px;width:100%"><option value="">Tous les fichiers</option></select>
     <a class="btn ghost" id="phoning" hidden style="display:block;text-align:center;margin:0 0 8px;font-size:15px">📞 Liste de phoning de ce fichier (Excel)</a>
     <button class="btn ghost" id="profils" hidden style="display:block;width:100%;text-align:center;margin:0 0 4px;font-size:15px">🔎 Lire les profils LinkedIn restants</button>
@@ -286,12 +287,15 @@ function negoOk(s, f = $("#qui").value) {
 function dessinerFichiers() {
   const dernier = {}, miennes = SOC.filter(s => negoOk(s));
   miennes.forEach(s => fichiersDe(s).forEach(f => { if (!dernier[f] || s.traitee > dernier[f]) dernier[f] = s.traitee; }));
-  const noms = Object.keys(dernier).sort((a, b) => (dernier[b] || "").localeCompare(dernier[a] || "") || a.localeCompare(b));
+  // ordre alphabétique, numéros dans l'ordre naturel (suite 2 avant suite 10) ; filtre de la recherche (03/12)
+  const cherche = sansAccents($("#chFichier").value.trim());
+  const noms = Object.keys(dernier).filter(f => !cherche || sansAccents(f).includes(cherche))
+    .sort((a, b) => a.localeCompare(b, "fr", {numeric: true, sensitivity: "base"}));
   const garde = $("#fichier").value, de = f => miennes.filter(s => fichiersDe(s).includes(f));
   const nb = (f, e) => de(f).filter(s => s.validation === e).length;
   // fichier terminé : toutes ses sociétés ont leurs contacts validés ou sont écartées → caché (sauf s'il est choisi)
   const fini = f => de(f).every(s => s.validation === "Contacts validés" || s.validation === "Écartée");
-  const finis = noms.filter(fini), montres = noms.filter(f => fichiersFinisVisibles || !fini(f) || f === garde);
+  const finis = noms.filter(fini), montres = noms.filter(f => fichiersFinisVisibles || cherche || !fini(f) || f === garde);
   $("#fichier").innerHTML = `<option value="">Tous les fichiers</option>` + montres.map(f =>
     `<option value="${esc(f)}">${esc(f)} · ${fini(f) ? "terminé ✓" : `${nb(f, "À valider")} sociétés à valider · ${nb(f, "Société validée")} en attente des contacts`}</option>`).join("")
     + (finis.length ? `<option value="__finis__">${fichiersFinisVisibles ? "↑ masquer" : "+ afficher"} les ${finis.length} fichiers terminés</option>` : "");
@@ -299,6 +303,14 @@ function dessinerFichiers() {
   else if (garde && garde !== "__finis__") { $("#fichier").value = ""; lienPhoning(); }   // fichier d'un autre négo : on le quitte
 }
 let fichiersFinisVisibles = false;
+function sansAccents(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+$("#chFichier").oninput = () => {
+  dessinerFichiers();
+  const opts = [...$("#fichier").options].filter(o => o.value && o.value !== "__finis__");
+  if ($("#chFichier").value.trim() && opts.length === 1 && $("#fichier").value !== opts[0].value) {   // un seul fichier : choisi
+    $("#fichier").value = opts[0].value; $("#fichier").onchange();
+  }
+};
 function quiOk(s, f = $("#qui").value) {
   const fi = $("#fichier").value;
   if (fi && !fichiersDe(s).includes(fi)) return false;
@@ -838,6 +850,15 @@ async function chargerDoublons(page) {
   const liens = l => (l || []).map(u => `<a href="${esc(/^https?:/.test(u) ? u : "https://" + u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`).join("<br>") || "—";
   const garde = q.id_connu && q.fiches.some(f => f.id === q.id_connu) ? q.id_connu : q.fiches[0].id;
   const pas = new Set(q.pas_doublons || []);
+  // Toutes les autres fiches notées « pas un doublon » : une ligne repliée au lieu du tableau (02/12)
+  const autres = q.fiches.filter(f => f.id !== garde);
+  if (autres.length && autres.every(f => pas.has(f.id)) && !bloc().dataset.revoir) {
+    bloc().innerHTML = `<h3>Doublons dans Pipedrive</h3><p class="msg">✔ ${autres.map(f => esc(f.nom) + " (" + lien(f.id) + ")").join(", ")} : noté${autres.length > 1 ? "es" : "e"} « pas un doublon ».
+      <a href="#" id="dRevoir">revoir</a>${hist ? "<br>" + hist : ""}</p>`;
+    $("#dRevoir").onclick = ev => { ev.preventDefault(); bloc().dataset.revoir = "1"; chargerDoublons(page); };
+    return;
+  }
+  delete bloc().dataset.revoir;
   bloc().innerHTML = `<h3>Doublons dans Pipedrive <span class="pill warn">${q.fiches.length} fiches</span></h3>
     <p class="note">Même nom, ID différents. Cochez la fiche à <b>garder</b> et celles à <b>fusionner</b> dedans : leurs personnes, affaires, notes et activités passent sur la fiche gardée ; en cas de conflit sur un champ, la fiche gardée l'emporte. La fusion est faite tout de suite dans Pipedrive et ne se défait pas.</p>
     <div class="tab-wrap"><table><thead><tr><th>Garder</th><th>Fusionner</th><th>Fiche</th><th>Adresse</th><th>Site</th><th>LinkedIn</th><th>Dirigeants dans Pipedrive</th><th>Autres infos</th></tr></thead><tbody>
