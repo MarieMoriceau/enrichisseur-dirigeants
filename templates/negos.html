@@ -143,7 +143,7 @@ footer a{color:var(--tag-ink)}
     <div class="eyebrow">Equation SIE · Enrichisseur</div>
     <h1>Lancer un enrichissement</h1>
     <p class="sub">Déposez votre liste de sociétés : l'outil retrouve les dirigeants et leurs e-mails. Vous les validez ensuite dans « Valider mes contacts ».</p>
-    <a class="aide-lien" href="/">← Accueil</a> · <a class="aide-lien" href="/v3/contacts">Valider mes contacts</a> · <a class="aide-lien" href="#aide">Mode d'emploi</a>
+    <a class="aide-lien" href="/">← Accueil</a> · <a class="aide-lien" href="/v3/validation">Valider mes sociétés et contacts</a> · <a class="aide-lien" href="#aide">Mode d'emploi</a>
   </div>
 </div></div>
 
@@ -199,7 +199,7 @@ footer a{color:var(--tag-ink)}
       <div class="fini" id="fini" hidden>
         <h3 id="finiTitre">C'est prêt</h3>
         <p id="finiTexte"></p>
-        <a class="btn dl grand" id="valider" href="/v3/contacts">Valider mes contacts</a>
+        <a class="btn dl grand" id="valider" href="/v3/validation">Valider mes sociétés et contacts</a>
         <a class="discret" id="dl" href="#">télécharger l'Excel</a>
       </div>
       <details class="detail" id="detail">
@@ -340,7 +340,7 @@ async function histo(){
       const res=[x.societes!=null?x.societes+" sociétés":"",x.dirigeants?x.dirigeants+" dirigeants":""].filter(Boolean).join(" · ");
       let act="";
       if(x.statut==="EN_COURS"&&x.en_memoire)act=`<a href="#" data-job="${esc(x.job)}">Suivre</a>`;
-      else if(x.statut==="TERMINE"&&x.dirigeants)act=`<a href="/v3/contacts">Valider</a>`;
+      else if(x.statut==="TERMINE"&&x.dirigeants)act=`<a href="/v3/validation">Valider</a>`;
       return `<tr><td>${esc(x.nom)}<small>${x.statut==="EN_ATTENTE"?"part ":""}${esc(quand)}</small></td>`+
              `<td class="opt">${esc(res)}</td><td><span class="pill ${st[1]}">${esc(st[0])}</span></td><td>${act}</td></tr>`}).join("");
     document.querySelectorAll("[data-job]").forEach(a=>a.onclick=ev=>{ev.preventDefault();suivre(a.dataset.job);$("suivi").scrollIntoView({behavior:"smooth"})});

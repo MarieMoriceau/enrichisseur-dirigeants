@@ -153,7 +153,8 @@ def test_lionel_admin_et_nego(monkeypatch):
     assert c.get("/v3/validation/api/societes").status_code == 200                # admin
     socs = c.get("/v3/contacts/api/societes").json()["societes"]
     assert len(socs) == 5 and not any(s["a_moi"] for s in socs)                 # tout voir, rien à son prénom ici
-    assert "Lionel" in c.get("/v3/contacts").text                               # « Mes sociétés (Lionel) » proposé
+    r = c.get("/v3/contacts", follow_redirects=False)                          # ancien écran : renvoi vers la validation (03/12)
+    assert r.status_code == 303 and r.headers["location"] == "/v3/validation"
 
 
 def test_lien_refuse(monkeypatch):

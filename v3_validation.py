@@ -704,15 +704,10 @@ async def corriger_site(page_id: str, req: Request):
 # ───────────────────────── écran négos : nouveaux contacts ─────────────────────────
 @router.get("/v3/contacts", response_class=HTMLResponse)
 async def page_negos(req: Request):
-    import html as _h
+    """Ancien écran « nouveaux contacts » : depuis le 03/12, tout le monde valide la fiche complète sur /v3/validation
+    (le négo n'y voit que ses sociétés). Les routes /v3/contacts/api restent : l'écran de validation s'en sert."""
     x, qui = await _refus_negos(req)
-    if x:
-        return x
-    m = qui["membre"]
-    nom = (m.get("prenom") or qui["mail"]) if m else (qui["mail"] or "")
-    texte = (f"{nom} (admin : toutes les sociétés)" if nom else "admin : toutes les sociétés") if qui["role"] == "admin" else nom
-    return HTMLResponse(_page_html("contacts.html").replace("{{ROLE}}", qui["role"]).replace("{{QUI}}", _h.escape(texte))
-                        .replace("{{MOI}}", _h.escape(m.get("prenom", "") if m.get("nego") else "")))
+    return x or RedirectResponse("/v3/validation", 303)
 
 
 @router.get("/v3/contacts/api/societes")
