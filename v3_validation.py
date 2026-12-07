@@ -48,7 +48,8 @@ def fiche_nouveau(d: dict, e: dict) -> dict:
     f = {"cle": cle_contact(d), "nom_complet": d.get("nom_complet", ""), "lieu": d.get("lieu", ""),
          "ailleurs": d.get("ailleurs_crm") or {}, "autres_societes": d.get("autres_societes") or [],
          "etat": e.get("etat", "à traiter"), "le": e.get("le", ""), "modifie": e.get("modifie", []),
-         "source_email": d.get("source_email", "")}
+         "source_email": d.get("source_email", "") + (f" · ⚠️ {d['format_alerte']}" if d.get("source_email") == "Format"
+                                                      and d.get("format_alerte") else "")}
     for k in CHAMPS_MODIFIABLES:
         f[k] = e[k] if k in e.get("modifie", []) else (e.get(k) or d.get(k, "")) if k == "telephone" else d.get(k, "")
     return f
