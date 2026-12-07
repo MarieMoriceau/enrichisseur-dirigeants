@@ -41,6 +41,8 @@ import v3_export as EXPORT
 router.include_router(EXPORT.router)             # export des validations au format d'import HubSpot
 import v3_captain as CAPTAIN
 router.include_router(CAPTAIN.router)            # Captain Verify : référentiel, vérification des e-mails
+import v3_formats as FORMATS
+router.include_router(FORMATS.router)            # format des e-mails par domaine : test à blanc, statistiques (07/12)
 import v3_terrain as TERRAIN
 router.include_router(TERRAIN.router)            # adresse physique reprise de la base Prospection terrain
 import v3_doublons as DOUBLONS
@@ -1173,6 +1175,7 @@ def decouper_adresse(a: str) -> tuple:
 
 
 VIOLET = PatternFill("solid", fgColor="4A1E5C")
+JAUNE_FORMAT = PatternFill("solid", fgColor="FEF9C3")         # e-mail déduit du format du domaine (07/12)
 
 
 def feuille(wb, titre, entetes, lignes):
@@ -1230,7 +1233,10 @@ def excel(job) -> bytes:
     ] if job.get("linkedin") else []) + ([
         f"Dirigeants trouvés : {sum(len(r.get('dirigeants', [])) for r in res)}"
         + (f" · avec e-mail : {sum(1 for r in res for d in r.get('dirigeants', []) if d['email'])}" if perim == "tout" else ""),
-    ] if perim in ("dirigeants", "tout") else []) + ["",
+    ] if perim in ("dirigeants", "tout") else []) + ([
+        f"{sum(1 for r in res for d in r.get('dirigeants', []) if d.get('source_email') == 'Format')} e-mails déduits du format"
+        f" · {sum(1 for r in res for d in r.get('dirigeants', []) if d.get('source_email') == 'Format')} appels Kaspr évités",
+    ] if perim == "tout" else []) + ["",
         "ONGLETS",
         "• Résultats : tout le détail, ligne par ligne",
         "• Import HubSpot : uniquement les sociétés actives de confiance haute (clé = nom de domaine)",
@@ -1264,6 +1270,9 @@ def excel(job) -> bytes:
         "  Niveaux recherchés : C-level, propriétaires et associés, VP, et directeurs jusqu'à 200 salariés LinkedIn. Tous les rôles",
         f"  sont enrichis en e-mail ({LI.EMAILS_MAX} dirigeants au plus par société, les rôles 1 à 5 d'abord).",
         "  E-mails : un dirigeant déjà présent dans Pipedrive (même société) n'est pas enrichi ; sinon Kaspr, puis Fullenrich en secours.",
+        "  Avant Kaspr : si le domaine a un format d'e-mail FIABLE (au moins 2 adresses connues, 80 % au même format), l'adresse est",
+        "  déduite (prenom.nom@, pnom@…) puis vérifiée par Captain Verify. « ok » : gardée (source « Format », ligne en jaune). Sinon : Kaspr.",
+        "  « Alerte format » : nom composé, ou format court (prenom@, nom@, pn@) avec un risque d'homonyme dans la société.",
         "  L'onglet Import HubSpot contacts ne contient que les NOUVEAUX dirigeants (absents de Pipedrive).",
         "• Quota : 150 sociétés par jour passent par LinkedIn (tous négos confondus). Au-delà, la suite part le lendemain à 7 h.",
         "• Mémoire : une société traitée depuis moins de 6 mois est reprise sans nouvelle recherche (colonne « Reprise de la mémoire »).",
@@ -1349,13 +1358,20 @@ def excel(job) -> bytes:
         dir_ = [(r, d) for r in res for d in sorted(r.get("dirigeants", []), key=lambda d: d["role"])]
         ent_d = ["ID Pipedrive", "Société", "Domaine", "Prénom", "Nom", "Fonction", "Rôle", "Lieu", "Île-de-France", "LinkedIn"]
         if perim == "tout":
-            ent_d += ["Déjà dans Pipedrive", "E-mail", "Source e-mail"]
+            ent_d += ["Déjà dans Pipedrive", "E-mail", "Source e-mail", "Alerte format"]
 
         def ligne_d(r, d):
             l = [r["id"], r["nom"], r["domaine"], d["prenom"], d["nom"], d["fonction"], d["role"], d["lieu"],
                  "oui" if d["idf"] else "non", d["linkedin"]]
-            return l + ([d.get("dans_pipedrive", ""), d["email"], d.get("source_email", "")] if perim == "tout" else [])
+            return l + ([d.get("dans_pipedrive", ""), d["email"], d.get("source_email", ""),
+                         d.get("format_alerte", "") if d.get("source_email") == "Format" else ""] if perim == "tout" else [])
         feuille(wb, "Dirigeants", ent_d, [ligne_d(r, d) for r, d in dir_])
+        if perim == "tout":                                  # e-mails déduits du format : ligne en jaune pâle
+            ws_d = wb["Dirigeants"]
+            for i, (_, d) in enumerate(dir_, 2):
+                if d.get("source_email") == "Format":
+                    for cell in ws_d[i]:
+                        cell.fill = JAUNE_FORMAT
         crm = [(r, p) for r in res for p in r.get("contacts_crm", [])]
         if crm:
             ordre = {"probablement parti": 0, "à vérifier": 1, "toujours là": 2}

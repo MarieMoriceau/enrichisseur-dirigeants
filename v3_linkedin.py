@@ -13,6 +13,8 @@ from urllib.parse import quote
 
 import httpx
 
+import formats_email as FE                         # format des e-mails par domaine (07/12/2026)
+
 PB_KEY = os.getenv("PHANTOMBUSTER_API_KEY", "")
 PB_URL_FINDER = os.getenv("PB_URL_FINDER_ID", "")
 PB_SCRAPER = os.getenv("PB_COMPANY_SCRAPER_ID", "")
@@ -940,6 +942,47 @@ def classer_profils(a_lire: list, lignes: list, ressemblance) -> int:
     return partis
 
 
+def deviner_formats(a_enrichir: list, cv_actif: bool, journal) -> list:
+    """Étape 5a' : adresse déduite du format du domaine (FIABLE seulement). Sans Captain Verify, rien n'est déduit
+    (décision de Marie du 07/12 : toute adresse déduite est vérifiée). Renvoie les dirigeants à faire vérifier."""
+    if not FE.ACTIF:
+        return []
+    if not cv_actif:
+        journal("format des e-mails : Captain Verify absent, aucune adresse déduite (tout part chez Kaspr)")
+        return []
+    out = []
+    for r, d in a_enrichir:
+        if d.get("email") or not d.get("prenom"):
+            continue
+        g = FE.deviner(d.get("prenom", ""), d.get("nom", ""), r.get("domaine", ""))
+        if g:
+            for k in ("cv_statut", "cv_le"):
+                d.pop(k, None)
+            d["email"], d["source_email"] = g["email"], "Format"
+            d["format_email"], d["format_alerte"] = g["format"], g["alerte"]
+            out.append(d)
+    return out
+
+
+def garder_formats_verifies(deduits: list):
+    """Après Captain Verify : seules les adresses « ok » restent. Les autres (refusées, non vérifiées faute de crédits
+    ou en erreur) sont retirées et le dirigeant repart vers Kaspr. Le statut de la vérification est gardé à part
+    (format_cv) pour que l'adresse Kaspr soit vérifiée à son tour."""
+    for d in deduits:
+        ok = d.get("source_email") == "Format" and d.get("cv_statut") == "ok"
+        if not ok:
+            if d.get("source_email") == "Format" and d.get("email"):
+                d["format_ecarte"] = d["email"]
+            if d.get("source_email_ecarte") == "Format":     # refusée par Captain Verify : rangée à part (pas dans email_ecarte,
+                d["format_ecarte"] = d.pop("email_ecarte", "")  # qui compte pour la case « Captain Verify » de la société)
+                d.pop("source_email_ecarte", None)
+            if d.get("source_email") == "Format":
+                d["email"], d["source_email"] = "", ""
+            d["format_cv"] = d.pop("cv_statut", "") or "non vérifiée"
+            d.pop("cv_le", None)
+            d.pop("format_alerte", None)
+
+
 EMAILS_MAX = int(os.getenv("EMAILS_MAX", "6"))           # dirigeants enrichis en e-mail par société (4 et rôles 1 à 5 avant le 02/11)
 FULLENRICH_LOT = int(os.getenv("FULLENRICH_LOT", "100"))      # Fullenrich refuse au-delà de 100 contacts par envoi (« Too many data »)
 
@@ -1425,6 +1468,10 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
         avec_fiche = cibles + [r for r in res if r not in cibles and str(r.get("id") or "").isdigit()]
         if PIPEDRIVE_KEY and avec_fiche and not stop():
             await controler_contacts_crm(job, avec_fiche, pb, c, ressemblance, journal, stop)
+            for r in avec_fiche:                         # format des e-mails : appris sur les contacts Pipedrive de la société
+                for p in r.get("contacts_crm", []):
+                    if p.get("email"):
+                        FE.apprendre_nom_complet(p["email"], p.get("nom_complet", ""), "Pipedrive")
         if stop():
             return
         if perim == "dirigeants":
@@ -1451,22 +1498,38 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
                 if p:
                     d["dans_pipedrive"] = f"oui (fiche {p['id']})"
                     d["email"], d["source_email"] = p["email"], ("Pipedrive" if p["email"] else "")
+        for _, d in a_faire:
+            if d.get("source_email") == "Pipedrive":
+                FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "Pipedrive")
         a_enrichir = [(r, d) for r, d in a_faire if not d["dans_pipedrive"]]
+
+        # 5a'. format déduit (07/12) : domaine au format FIABLE → adresse déduite, vérifiée par Captain Verify.
+        #      « ok » = gardée (source « Format »), pas d'appel Kaspr ; sinon elle repart vers Kaspr comme avant.
+        import v3_captain as CAPTAIN
+        deduits = deviner_formats(a_enrichir, CAPTAIN.actif(), journal)
+        if deduits and not stop():
+            job["phase"] = f"Captain Verify : {len(deduits)} e-mails déduits du format…"
+            await CAPTAIN.filtrer(c, deduits, journal)
+            garder_formats_verifies(deduits)
+        job["format_deduits"] = sum(1 for _, d in a_enrichir if d.get("source_email") == "Format")
 
         # 5b. Kaspr (e-mails pro illimités) à partir du profil LinkedIn
         if KASPR_KEY:
-            for i, (r, d) in enumerate(a_enrichir, 1):
+            pour_kaspr = [(r, d) for r, d in a_enrichir if not d.get("email")]
+            for i, (r, d) in enumerate(pour_kaspr, 1):
                 if stop():
                     return
-                job["phase"] = f"Kaspr : e-mails {i}/{len(a_enrichir)}…"
+                job["phase"] = f"Kaspr : e-mails {i}/{len(pour_kaspr)}…"
                 d["email"] = await kaspr_email(c, d["nom_complet"], d["linkedin"])
                 d["source_email"] = "Kaspr" if d["email"] else ""
 
         # 5b'. Captain Verify sur les e-mails Kaspr : seules les adresses « ok » restent (les autres repartent vers Fullenrich)
-        import v3_captain as CAPTAIN
         if CAPTAIN.actif() and not stop():
             job["phase"] = "Captain Verify : e-mails Kaspr…"
-            await CAPTAIN.filtrer(c, [d for _, d in a_enrichir if d.get("email")], journal)
+            await CAPTAIN.filtrer(c, [d for _, d in a_enrichir if d.get("email") and d.get("source_email") == "Kaspr"], journal)
+        for _, d in a_enrichir:
+            if d.get("source_email") == "Kaspr":
+                FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "Kaspr")
 
         # 5c. Fullenrich en secours (crédits) pour ceux que Kaspr n'a pas trouvés
         reste = [(r, d) for r, d in a_enrichir if not d["email"] and (r.get("domaine") or d.get("linkedin"))]
@@ -1480,10 +1543,16 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
             if CAPTAIN.actif() and not stop():
                 job["phase"] = "Captain Verify : e-mails Fullenrich…"
                 await CAPTAIN.filtrer(c, [d for _, d in reste if d.get("email")], journal)
+            for _, d in reste:
+                if d.get("source_email") == "Fullenrich":
+                    FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "Fullenrich")
         job["stats_email"] = {
             "deja_pipedrive": sum(1 for _, d in a_faire if d["dans_pipedrive"]),
+            "format": sum(1 for _, d in a_faire if d["source_email"] == "Format"),
             "kaspr": sum(1 for _, d in a_faire if d["source_email"] == "Kaspr"),
             "fullenrich": sum(1 for _, d in a_faire if d["source_email"] == "Fullenrich")}
         journal(f"e-mails : {job['stats_email']['deja_pipedrive']} dirigeants déjà dans Pipedrive (non enrichis), "
+                f"{job['stats_email']['format']} déduits du format (vérifiés, {job['stats_email']['format']} appels Kaspr évités), "
                 f"{job['stats_email']['kaspr']} trouvés par Kaspr, {job['stats_email']['fullenrich']} par Fullenrich")
+        FE.enregistrer_plus_tard(journal)
     job["phase"] = ""
