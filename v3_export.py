@@ -93,10 +93,10 @@ async def _donnees(suivi: dict = None) -> list:
 H_SOC = ["Company Domain Name", "Name", "SIREN", "LinkedIn Company Page", "Street Address", "Postal Code", "City",
          "Source de l'adresse", "Effectif LinkedIn", "Date relevé effectif", "Croissance effectif (%)", "STATUT ACTIVITÉ",
          "Raison sociale", "CODE NAF", "ACTIVITÉ", "SECTEUR", "DOMICILIATION", "Base quali", "Début de bail", "Flexoffice",
-         "Opérateur flex", "ID Pipedrive", "Date validation société"]
+         "Opérateur flex", "ID Pipedrive", "Dans Pipedrive", "Date validation société"]
 H_NEW = ["First Name", "Last Name", "Email", "Phone Number", "Job Title", "Rôle", "LinkedIn URL",
-         "Company Domain Name", "Société", "ID Pipedrive société", "Date validation contact", "Société validée ?",
-         "Champs saisis à la main", "Saisi par", "Captain Verify"]
+         "Company Domain Name", "Société", "ID Pipedrive société", "ID personne Pipedrive", "Dans Pipedrive",
+         "Date validation contact", "Société validée ?", "Champs saisis à la main", "Saisi par", "Captain Verify"]
 H_EXIST = ["First Name", "Last Name", "Email", "Phone Number", "Job Title", "Rôle", "LinkedIn URL",
            "Company Domain Name", "Nouvelle société", "ID personne Pipedrive", "Fiché aujourd'hui chez",
            "Décision admin", "Date validation contact", "Société validée ?", "Champs saisis à la main", "Captain Verify"]
@@ -142,7 +142,7 @@ def _tables(socs: list) -> dict:
             s.get("debut_bail", ""), "oui" if s.get("flexoffice") else "",
             (s.get("operateur_flex") or "").replace("(aucun)", "").replace(" (probable)" if s.get("flexoffice") else "(probable)",
                                                     "" if s.get("flexoffice") else "(à confirmer)").strip(),
-            d.get("id", ""), _date(s["validee"])], _adresse=s["adresse_retenue"], _page=s["page"],
+            d.get("id", ""), "", _date(s["validee"])], _adresse=s["adresse_retenue"], _page=s["page"],
             _sans_site=bool(s.get("sans_site"))))
 
     # ── contacts (nouveaux validés par les négos)
@@ -173,7 +173,7 @@ def _tables(socs: list) -> dict:
                     e.get("fiche_existante", ""), (d.get("ailleurs_crm") or {}).get("org_nom", "") or a.get("societe_actuelle", ""),
                     a.get("action", "à décider"), _date(e.get("le")), societe_ok, saisies, cv], **extra))
             else:
-                t["new"].append(_ligne(H_NEW, commun + [d.get("id") or (s["data"] or {}).get("id", ""), _date(e.get("le")), societe_ok, saisies,
+                t["new"].append(_ligne(H_NEW, commun + [d.get("id") or (s["data"] or {}).get("id", ""), "", "", _date(e.get("le")), societe_ok, saisies,
                                                         e.get("modifie_par", ""), cv], **extra))
 
     # ── contacts déjà au CRM (décisions admin)
@@ -243,10 +243,38 @@ def _onglet(wb, titre: str, entetes: list, lignes: list):
     feuille(wb, titre, entetes, [[l.get(h, "") for h in entetes] for l in lignes])
 
 
+def _avec_ids_envoyes(t: dict, socs: list) -> dict:
+    """Identifiants obtenus par « Envoyer dans Pipedrive » repris dans les deux fichiers (11/12/2026, demande de Marie).
+
+    Une organisation ou une personne créée par l'envoi a son identifiant dans le journal « Pipedrive envoyé »
+    (org, personnes), pas dans la fiche mémoire : sans cela, l'export la montrait sans ID. Lignes copiées :
+    l'envoi lit `_tables` directement et doit continuer à distinguer une fiche connue d'une fiche créée par lui.
+    """
+    journal = {s["page"]: VALID._json(s.get("pipedrive_envoye"), {}) or {} for s in socs}
+    t = dict(t)
+    soc = []
+    for l in t["soc"]:
+        l = dict(l)
+        l["ID Pipedrive"] = str(l.get("ID Pipedrive") or "").strip() or (journal.get(l.get("_page")) or {}).get("org", "")
+        l["Dans Pipedrive"] = "oui" if l["ID Pipedrive"] else "pas encore envoyée"
+        soc.append(l)
+    new = []
+    for l in t["new"]:
+        l = dict(l)
+        j = journal.get(l.get("_page")) or {}
+        org = str(l.get("ID Pipedrive société") or "").strip() or j.get("org", "")
+        l["ID Pipedrive société"] = l["_org_id"] = org
+        l["ID personne Pipedrive"] = (j.get("personnes") or {}).get(l.get("_cle"), "")
+        l["Dans Pipedrive"] = "oui" if l["ID personne Pipedrive"] else "pas encore envoyé"
+        new.append(l)
+    t["soc"], t["new"] = soc, new
+    return t
+
+
 def construire(socs: list) -> tuple:
     """Export au format d'import HubSpot."""
     auj = datetime.now(timezone.utc).date().isoformat()
-    t = _tables(socs)
+    t = _avec_ids_envoyes(_tables(socs), socs)
     l_crm = t["crm"]
     wb = Workbook()
     _lisez_moi(wb, [
@@ -266,7 +294,9 @@ def construire(socs: list) -> tuple:
         "Propriétés HubSpot à créer avant l'import : date_validation_societe, date_validation_contact, effectif_linkedin,",
         "  statut_activite, domiciliation, role_dirigeant, captain_verify (case à cocher). Les colonnes « Date validation » et",
         "  « Captain Verify » (oui = e-mail vérifié et jugé ok) sont prévues pour elles.",
-        "Les contacts dont la société n'est pas encore validée sont signalés (colonne « Société validée ? »)."])
+        "Les contacts dont la société n'est pas encore validée sont signalés (colonne « Société validée ? »).",
+        "ID Pipedrive : fiches déjà dans Pipedrive, y compris celles créées par « Envoyer dans Pipedrive ».",
+        "  Colonne « Dans Pipedrive » : « pas encore envoyé(e) » = validé depuis le dernier envoi, l'ID viendra au prochain."])
     for titre, h, cle in (("Sociétés", H_SOC, "soc"), ("Contacts à créer", H_NEW, "new"), ("Contacts existants", H_EXIST, "exist"),
                           ("Contacts CRM", H_CRM, "crm"), ("Contacts partis", H_PARTIS, "partis"),
                           ("Sociétés des partis", H_SOC_PARTIS, "soc_partis"), ("Sociétés écartées", H_ECART, "ecart"),
@@ -289,12 +319,14 @@ _ORG_FIN = [("SIREN", "SIREN"), ("Raison sociale", "Raison sociale"), ("LinkedIn
             ("Date relevé effectif", "Date relevé effectif"), ("Croissance effectif (%)", "Croissance effectif (%)"),
             ("STATUT ACTIVITÉ", "STATUT ACTIVITÉ"), ("CODE NAF", "CODE NAF"), ("ACTIVITÉ", "ACTIVITÉ"), ("SECTEUR", "SECTEUR"),
             ("DOMICILIATION", "DOMICILIATION"), ("BASE QUALI", "Base quali"), ("Début de bail", "Début de bail"),
-            ("Flexoffice", "Flexoffice"), ("OPERATEUR FLEX", "Opérateur flex"), ("Date validation société", "Date validation société")]
+            ("Flexoffice", "Flexoffice"), ("OPERATEUR FLEX", "Opérateur flex"), ("Dans Pipedrive", "Dans Pipedrive"),
+            ("Date validation société", "Date validation société")]
 P_ORG_MAJ = [(_ID_ORG, "ID Pipedrive"), ("Nom", "Name"), ("Adresse", "_adresse"), ("Site web", "Company Domain Name")] + _ORG_FIN
 P_ORG_NEW = [("Nom", "Name"), ("Adresse", "_adresse"), ("Site web", "Company Domain Name")] + _ORG_FIN
 _PERS = [("Nom", "_nom_complet"), ("Prénom", "First Name"), ("Nom de famille", "Last Name"), ("E-mail", "Email"),
          ("Téléphone", "Phone Number"), ("Fonction", "Job Title"), ("Rôle", "Rôle"), ("LinkedIn", "LinkedIn URL")]
-P_NEW = _PERS + [("Organisation", "Société"), (_ID_ORG, "_org_id"), ("Site web société", "Company Domain Name"),
+P_NEW = [(_ID_PERS, "ID personne Pipedrive")] + _PERS + [("Organisation", "Société"), (_ID_ORG, "_org_id"),
+                 ("Site web société", "Company Domain Name"), ("Dans Pipedrive", "Dans Pipedrive"),
                  ("Date validation contact", "Date validation contact"), ("Société validée ?", "Société validée ?"),
                  ("Champs saisis à la main", "Champs saisis à la main"), ("Saisi par", "Saisi par"), ("Captain Verify", "Captain Verify")]
 P_EXIST = [(_ID_PERS, "ID personne Pipedrive")] + _PERS + [
@@ -342,7 +374,7 @@ ONGLETS_PD = ["Organisations à mettre à jour", "Organisations à créer", "Org
 def construire_pipedrive(socs: list) -> tuple:
     """Export au format d'import Pipedrive : mêmes lignes que l'export HubSpot."""
     auj = datetime.now(timezone.utc).date().isoformat()
-    t = _tables(socs)
+    t = _avec_ids_envoyes(_tables(socs), socs)
     maj = [l for l in t["soc"] if str(l.get("ID Pipedrive") or "").strip()]
     neuves = [l for l in t["soc"] if not str(l.get("ID Pipedrive") or "").strip()]
     l_crm = t["crm"]
