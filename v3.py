@@ -856,12 +856,14 @@ def _quand(lots: list) -> str:
 
 async def repartir(job: dict, orgs: list) -> list:
     """Ce qui part maintenant sur LinkedIn ; le reste est programmé aux jours suivants (heure de reprise).
-    Quota : 150 sociétés par jour et par compte LinkedIn (un seul compte branché = 150 partagés). Aucun créneau horaire."""
+    Quota par jour et par compte LinkedIn (SUIVI.quota_compte : 75 pour « automatisations », 150 pour « négos » ;
+    un seul compte branché = 150 partagés). Aucun créneau horaire."""
     origine = job.get("origine", PLAN.NEGOS)
     c = PLAN.compte(origine)
+    q = SUIVI.quota_compte(c)
     reserve = job.get("reserve", 0)                    # un lancement reporté s'est déjà compté sur son jour de départ
-    utilise = await SUIVI.utilise_compte(PLAN.maintenant(), c) - reserve
-    dispo = max(0, SUIVI.QUOTA_JOUR - utilise)
+    utilise = max(0, await SUIVI.utilise_compte(PLAN.maintenant(), c) - reserve)
+    dispo = max(0, q - utilise)
     maintenant, reste = orgs[:dispo], orgs[dispo:]
     if not reste:
         return maintenant
@@ -869,7 +871,7 @@ async def repartir(job: dict, orgs: list) -> list:
     places = sum(len(l) for _, l in lots)
     job["motif_report"] = "quota"
     nom_c = "" if c == PLAN.UNIQUE else f", compte « {PLAN.NOM_COMPTE[c]} »"
-    job["report"] = (f"Quota LinkedIn du jour atteint ({utilise}/{SUIVI.QUOTA_JOUR}{nom_c}) : {len(maintenant)} sociétés traitées maintenant, "
+    job["report"] = (f"Quota LinkedIn du jour atteint ({utilise}/{q}{nom_c}) : {len(maintenant)} sociétés traitées maintenant, "
                      f"puis {_quand(lots)}.")
     if places < len(reste):
         job["report"] += f" {len(reste) - places} sociétés n'ont pas pu être programmées (plus de 30 jours) : relancez-les plus tard."
@@ -1518,7 +1520,8 @@ async def _enchainer(c: str, lots: list, source: str):
         for i, (pid, nom, perim, mails, orgs, depart, origine) in enumerate(lots, 1):
             # réservation sur le quota : seulement si la liste était prévue aujourd'hui (une liste en retard
             # a été réservée sur son jour d'origine, elle se compte normalement aujourd'hui)
-            reserve = len(orgs) if (depart or "")[:10] == auj else 0
+            # (au plus le quota du compte : une liste plus grosse ne compte que le quota sur son jour)
+            reserve = min(len(orgs), SUIVI.quota_compte(PLAN.compte(origine))) if (depart or "")[:10] == auj else 0
             jid = nouveau_job(nom, mails, perim, orgs, notion_id=pid, reserve=reserve, origine=origine)
             jlog(JOBS[jid], f"démarré par {source} (liste {i}/{len(lots)}, compte {PLAN.NOM_COMPTE[c]})")
             attente = 0
@@ -1667,9 +1670,11 @@ async def relancer_vides(req: Request, lancement: str = "", confirmer: int = 0, 
 
 
 @router.get("/v3/validation/api/reprendre-listes")
-async def reprendre_listes(req: Request, origine: str = PLAN.OUTILS, confirmer: int = 0, dabord: str = "relance"):
+async def reprendre_listes(req: Request, origine: str = PLAN.OUTILS, confirmer: int = 0, dabord: str = "relance",
+                           demain: int = 0):
     """Admin. Remet en marche les listes SUSPENDU (après une panne réparée) et recale toutes les listes programmées
-    du compte : chacune au premier jour où elle tient dans le quota, aujourd'hui compris (départ immédiat).
+    du compte : chacune au premier jour où elle tient dans le quota, aujourd'hui compris (départ immédiat), ou à partir
+    de demain avec &demain=1. Une liste plus grosse que le quota occupe plusieurs jours (sa suite est reportée seule).
     Les listes dont le nom contient `dabord` (par défaut « relance ») passent en premier.
     Sans &confirmer=1 : essai à blanc (nouveau planning affiché, rien n'est écrit)."""
     if (x := VALID._refus(req, "admin")):
@@ -1679,11 +1684,12 @@ async def reprendre_listes(req: Request, origine: str = PLAN.OUTILS, confirmer: 
     listes = await SUIVI.listes_programmees(origine)
     d = (dabord or "").lower().strip()
     listes = sorted(listes, key=lambda x: 0 if d and d in (x["nom"] or "").lower() else 1)   # tri stable : ordre de départ gardé
-    plan = await SUIVI.replanifier(listes, origine)
+    plan = await SUIVI.replanifier(listes, origine, des_demain=bool(demain))
     rep = {"essai_a_blanc": not confirmer, "compte_linkedin": PLAN.NOM_COMPTE[PLAN.compte(origine)],
+           "quota_par_jour": SUIVI.quota_compte(PLAN.compte(origine)),
            "suspendues_reprises": sum(1 for x in plan if x["statut"] == "SUSPENDU"),
            "listes": [{"nom": x["nom"], "statut": x["statut"], "societes": x["nb"], "ancien_depart": x["depart"][:16],
-                       "nouveau_depart": x["nouveau_depart"]} for x in plan]}
+                       "nouveau_depart": x["nouveau_depart"], "jours": x.get("jours", 1)} for x in plan]}
     if not confirmer:
         return rep
     ecrites = 0
@@ -2431,7 +2437,7 @@ async def page_automatisations(req: Request, erreur: str = ""):
     try:
         q = await SUIVI.quota_du_jour()
         c = q.get("comptes", {}).get(PLAN.NOM_COMPTE[PLAN.compte(PLAN.OUTILS)], {})
-        reste = f"{c.get('reste', '?')} sociétés restantes aujourd'hui sur {SUIVI.QUOTA_JOUR}"
+        reste = f"{c.get('reste', '?')} sociétés restantes aujourd'hui sur {SUIVI.quota_compte(PLAN.compte(PLAN.OUTILS))}"
     except Exception:
         reste = "crédits du jour indisponibles"
     avert = "" if PLAN.deux_comptes() else " (compte négos pas encore branché : quota partagé avec les négos)"

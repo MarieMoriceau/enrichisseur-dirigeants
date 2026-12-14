@@ -132,7 +132,7 @@ async def lancer(entrer_file, sortir_file, jobs: dict) -> dict:
     if not cand:
         return {"lance": False, "motif": "aucun contact « parti » à rechercher"}
     c_compte = PLAN.compte(ORIGINE)
-    reste = max(0, SUIVI.QUOTA_JOUR - await SUIVI.utilise_compte(PLAN.maintenant(), c_compte))
+    reste = max(0, SUIVI.quota_compte(c_compte) - await SUIVI.utilise_compte(PLAN.maintenant(), c_compte))
     if not reste:
         return {"lance": False, "motif": f"quota LinkedIn du jour du compte {PLAN.NOM_COMPTE[c_compte]} atteint : la suite partira demain"}
     lot = cand[:reste]
