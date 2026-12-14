@@ -70,3 +70,63 @@ def test_sans_memoire_suit_les_lots_reportes(monkeypatch):
     job = {"id": "x", "nom": "Prosp terrain 17/11/26 (relance)", "perimetre": "tout", "forcer": True, "origine": "outils"}
     asyncio.run(v3._programmer_reste(job, [{"nom": "Fideliz"}, {"nom": "Webgains"}]))
     assert all(o["sans_memoire"] for o in programmes[0])
+
+
+# 14/12 : quota du compte « automatisations » ramené à 75 (LinkedIn tique à 150/jour sur le profil de Marie)
+def _deux_comptes(monkeypatch):
+    monkeypatch.setattr(PLAN, "deux_comptes", lambda: True)
+    monkeypatch.setattr(SUIVI, "QUOTA_AUTOMATISATIONS", 75)
+
+
+def test_quota_par_compte(monkeypatch):
+    _deux_comptes(monkeypatch)
+    assert SUIVI.quota_compte(PLAN.compte(PLAN.OUTILS)) == 75
+    assert SUIVI.quota_compte(PLAN.compte(PLAN.NEGOS)) == SUIVI.QUOTA_JOUR == 150
+
+
+def test_suites_de_150_sur_deux_jours(monkeypatch):
+    _deux_comptes(monkeypatch)
+    async def utilise(d, c, exclure=None):
+        return 0
+    monkeypatch.setattr(SUIVI, "utilise_compte", utilise)
+    monkeypatch.setattr(PLAN, "maintenant", lambda: datetime(2026, 12, 14, 10, 55, tzinfo=SUIVI.PARIS))
+    listes = [{"page": f"s{i}", "nom": f"suite {i}/27", "statut": "SUSPENDU", "depart": "2026-12-15T08:00",
+               "nb": 150 if i < 27 else 71, "erreur": ""} for i in range(23, 28)]
+    plan = asyncio.run(SUIVI.replanifier(listes, PLAN.OUTILS, des_demain=True))
+    assert [x["nouveau_depart"][:10] for x in plan] == ["2026-12-15", "2026-12-17", "2026-12-19", "2026-12-21", "2026-12-23"]
+    assert [x["jours"] for x in plan] == [2, 2, 2, 2, 1]
+    plan = asyncio.run(SUIVI.replanifier(listes[:1], PLAN.OUTILS))
+    assert plan[0]["nouveau_depart"].startswith("2026-12-14T10:55")       # sans &demain=1 : tout de suite
+
+
+def test_petite_liste_partage_le_jour(monkeypatch):
+    _deux_comptes(monkeypatch)
+    async def utilise(d, c, exclure=None):
+        return 0
+    monkeypatch.setattr(SUIVI, "utilise_compte", utilise)
+    monkeypatch.setattr(PLAN, "maintenant", lambda: datetime(2026, 12, 14, 10, 55, tzinfo=SUIVI.PARIS))
+    listes = [{"page": "a", "nom": "relance", "statut": "SUSPENDU", "depart": "", "nb": 30, "erreur": ""},
+              {"page": "b", "nom": "relance 2", "statut": "SUSPENDU", "depart": "", "nb": 40, "erreur": ""},
+              {"page": "c", "nom": "suite", "statut": "SUSPENDU", "depart": "", "nb": 150, "erreur": ""}]
+    plan = asyncio.run(SUIVI.replanifier(listes, PLAN.OUTILS, des_demain=True))
+    assert [x["nouveau_depart"][:10] for x in plan] == ["2026-12-15", "2026-12-15", "2026-12-16"]
+
+
+def test_lancement_plafonne_a_75(monkeypatch):
+    import v3
+    _deux_comptes(monkeypatch)
+    async def utilise(d, c, exclure=None):
+        return 75                      # la liste elle-même, comptée au quota (75 au plus) sur son jour
+    reportes = []
+    async def programmer_reste(job, reste):
+        reportes.extend(reste)
+        return [(datetime(2026, 12, 16, 8, tzinfo=SUIVI.PARIS), reste)]
+    async def prevenir(*a, **k):
+        return None
+    monkeypatch.setattr(SUIVI, "utilise_compte", utilise)
+    monkeypatch.setattr(v3, "_programmer_reste", programmer_reste)
+    monkeypatch.setattr(SUIVI, "prevenir_report", prevenir)
+    job = {"id": "x", "nom": "suite 23/27", "perimetre": "tout", "origine": "outils", "reserve": 75, "mails": [], "journal": []}
+    orgs = [{"nom": f"s{i}"} for i in range(150)]
+    maintenant = asyncio.run(v3.repartir(job, orgs))
+    assert len(maintenant) == 75 and len(reportes) == 75

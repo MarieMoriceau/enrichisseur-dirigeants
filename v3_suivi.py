@@ -311,6 +311,14 @@ from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
 QUOTA_JOUR = int(os.getenv("QUOTA_LINKEDIN_JOUR", "150"))   # sociétés passées par LinkedIn par jour, tous négos confondus
+# 14/12 : LinkedIn tique à 150/jour sur le profil de Marie → le compte « automatisations » est limité à part
+QUOTA_AUTOMATISATIONS = int(os.getenv("QUOTA_LINKEDIN_AUTOMATISATIONS", "75"))
+
+
+def quota_compte(c: str) -> int:
+    """Quota du jour d'un compte LinkedIn : « outils » (automatisations, profil de Marie) = 75 ; « negos » ou compte
+    unique = QUOTA_JOUR (150)."""
+    return QUOTA_AUTOMATISATIONS if c == "outils" else QUOTA_JOUR
 CRON_SECRET = os.getenv("CRON_SECRET", "")
 ORIGINE_NOTION = {"negos": "Négos", "outils": "Outils"}
 
@@ -353,7 +361,10 @@ async def utilise_le(d, origine: str = "", exclure: set | None = None) -> int:
                 if p.get("id", "").replace("-", "") in exclure:
                     continue
                 nl = _val(p["properties"], "Nb LinkedIn")
-                total += int(nl if nl is not None and nl != "" else (_val(p["properties"], "Nb sociétés") or 0))
+                n = int(nl if nl is not None and nl != "" else (_val(p["properties"], "Nb sociétés") or 0))
+                if _val(p["properties"], "Statut") in ("EN_ATTENTE", "EN_COURS"):
+                    n = min(n, quota_compte(origine or "unique"))   # une liste plus grosse que le quota ne fait que le quota ce jour-là
+                total += n
             if not j.get("has_more"):
                 return total
             curseur = j.get("next_cursor")
@@ -399,27 +410,42 @@ async def listes_programmees(origine: str) -> list:
             curseur = j.get("next_cursor")
 
 
-async def replanifier(listes: list, origine: str) -> list:
-    """Nouveau départ de chaque liste, dans l'ordre reçu : le premier jour (à partir d'aujourd'hui) où elle tient
-    entière dans le quota du compte. Aujourd'hui = tout de suite ; les jours suivants = heure de reprise.
-    Jamais avant le jour de la liste précédente : l'ordre est gardé."""
+async def replanifier(listes: list, origine: str, des_demain: bool = False) -> list:
+    """Nouveau départ de chaque liste, dans l'ordre reçu : le premier jour (à partir d'aujourd'hui, ou de demain avec
+    des_demain) où elle tient entière dans le quota du compte. Aujourd'hui = tout de suite ; les jours suivants = heure
+    de reprise. Jamais avant le jour de la liste précédente : l'ordre est gardé.
+    Liste plus grosse que le quota (150 sociétés sur un quota de 75) : elle part un jour libre et garde les jours
+    suivants pour sa suite (reportée automatiquement au lancement) ; la liste d'après part ensuite."""
     import v3_planning as PLAN
     c = PLAN.compte(origine)
+    q = quota_compte(c)
     exclure = {x["page"] for x in listes}
     maintenant = PLAN.maintenant().astimezone(PARIS)
-    jours = [maintenant] + [PLAN.reprise_du(maintenant + timedelta(days=i)) for i in range(1, 90)]
+    jours = [maintenant] + [PLAN.reprise_du(maintenant + timedelta(days=i)) for i in range(1, 120)]
     pris = {}
-    plan, debut = [], 0
+    plan, debut = [], (1 if des_demain else 0)
+
+    async def charge(i):
+        if i not in pris:
+            pris[i] = await utilise_compte(jours[i], c, exclure)
+        return pris[i]
+
     for x in listes:
         for i, d in enumerate(jours):
             if i < debut:
                 continue
-            if i not in pris:
-                pris[i] = await utilise_compte(d, c, exclure)
-            if pris[i] + x["nb"] <= QUOTA_JOUR or (x["nb"] > QUOTA_JOUR and pris[i] == 0):
-                pris[i] += x["nb"]
-                debut = i
-                plan.append(x | {"nouveau_depart": d.isoformat(timespec="minutes")})
+            nb_jours = -(-x["nb"] // q) if x["nb"] > q else 1
+            if i + nb_jours > len(jours):
+                break
+            if nb_jours == 1 and await charge(i) + x["nb"] <= q or \
+               nb_jours > 1 and all([await charge(j) == 0 for j in range(i, i + nb_jours)]):
+                reste = x["nb"]
+                for j in range(i, i + nb_jours):
+                    part = min(reste, q - pris[j])
+                    pris[j] += part
+                    reste -= part
+                debut = i + nb_jours - 1
+                plan.append(x | {"nouveau_depart": d.isoformat(timespec="minutes"), "jours": nb_jours})
                 break
         else:
             plan.append(x | {"nouveau_depart": ""})
@@ -433,14 +459,14 @@ async def quota_du_jour() -> dict:
     par = {}
     for c in PLAN.comptes():
         u = await utilise_compte(auj, c)
-        par[PLAN.NOM_COMPTE[c]] = {"utilise": u, "reste": max(0, QUOTA_JOUR - u)}
+        par[PLAN.NOM_COMPTE[c]] = {"quota": quota_compte(c), "utilise": u, "reste": max(0, quota_compte(c) - u)}
     total = sum(v["utilise"] for v in par.values())
     return {"quota": QUOTA_JOUR, "utilise": total, "reste": sum(v["reste"] for v in par.values()), "comptes": par}
 
 
 async def planifier_suite(reste: list, origine: str = "negos") -> list:
     """Répartit ce qui ne passe pas aujourd'hui sur les prochains jours, à l'heure de reprise (8 h par défaut) :
-    [(date de départ, lot)]. Jamais plus de QUOTA_JOUR par jour sur le compte de l'origine."""
+    [(date de départ, lot)]. Jamais plus que le quota du compte de l'origine par jour (quota_compte)."""
     import v3_planning as PLAN
     c = PLAN.compte(origine)
     lots, reste = [], list(reste)
@@ -448,7 +474,7 @@ async def planifier_suite(reste: list, origine: str = "negos") -> list:
     for _ in range(30):
         if not reste:
             break
-        dispo = QUOTA_JOUR - await utilise_compte(depart, c)
+        dispo = quota_compte(c) - await utilise_compte(depart, c)
         if dispo > 0:
             lots.append((depart, reste[:dispo]))
             reste = reste[dispo:]
@@ -622,7 +648,7 @@ async def prevenir_report(mails: list, nom: str, lots: list, perimetre: str, mot
     import v3_planning as PLAN
     qui = "" if PLAN.compte(origine) == "unique" else f" (compte LinkedIn « {PLAN.NOM_COMPTE[PLAN.compte(origine)]} »)"
     pourquoi = ("Elle est traitée en plusieurs fois :" if origine == "negos" else
-                f"Pour ne pas dépasser le quota LinkedIn de {QUOTA_JOUR} sociétés par jour{qui}, elle a été découpée :")
+                f"Pour ne pas dépasser le quota LinkedIn de {quota_compte(PLAN.compte(origine))} sociétés par jour{qui}, elle a été découpée :")
     lignes = ["Bonjour,", "", f"Votre liste « {nom} » compte {tout} sociétés. {pourquoi}", ""]
     for depart, lot in lots:
         quand = "tout de suite" if depart is None else depart.strftime("le %d/%m à %H h")

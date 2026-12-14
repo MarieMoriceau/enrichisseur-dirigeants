@@ -130,7 +130,7 @@ def compte_txt(origine: str) -> str:
 def etat() -> dict:
     t = maintenant()
     if deux_comptes():
-        msg = "Deux comptes LinkedIn : automatisations (listes outils) et négos. Aucun créneau, 150 sociétés par jour et par compte."
+        msg = "Deux comptes LinkedIn : automatisations (listes outils) et négos. Aucun créneau. Par jour : 75 sociétés sur automatisations, 150 sur négos."
     else:
         msg = "Un seul compte LinkedIn branché : listes outils et négos partagent le quota du jour."
     msg += f" Listes reportées : {libelle_jour(prochaine_reprise(t))}."

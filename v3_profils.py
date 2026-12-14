@@ -60,7 +60,7 @@ async def _societes(lancement: str) -> list:
 
 
 async def _reste_quota() -> int:
-    return max(0, SUIVI.QUOTA_JOUR - await SUIVI.utilise_compte(PLAN.maintenant(), PLAN.compte(PLAN.OUTILS)))
+    return max(0, SUIVI.quota_compte(PLAN.compte(PLAN.OUTILS)) - await SUIVI.utilise_compte(PLAN.maintenant(), PLAN.compte(PLAN.OUTILS)))
 
 
 async def apercu(lancement: str) -> dict:
