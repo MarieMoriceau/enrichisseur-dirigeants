@@ -444,7 +444,12 @@ async def _maj(page_id: str, props: dict):
         if "archived" in r.text:                       # un run plus récent a remplacé cette fiche (même SIREN, même site…)
             return JSONResponse({"erreur": "Cette fiche a été remplacée par un traitement plus récent de la même société : "
                                            "rechargez la liste et ouvrez la nouvelle fiche.", "remplacee": True}, 409)
-        return JSONResponse({"erreur": f"Notion a refusé la mise à jour ({r.status_code})"}, 502)
+        try:
+            detail = (r.json() or {}).get("message", "")
+        except Exception:
+            detail = r.text[:300]
+        print(f"[V3 VALIDATION] Notion {r.status_code} sur {page_id} : {detail}")
+        return JSONResponse({"erreur": f"Notion a refusé la mise à jour ({r.status_code}) : {detail[:200]}"}, 502)
     return _props(r.json())                               # la lecture partagée est tenue à jour par MEM._req
 
 

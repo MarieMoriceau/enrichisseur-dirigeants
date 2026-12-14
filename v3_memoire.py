@@ -28,14 +28,34 @@ def _h(json_=True):
     return h
 
 
+def _morceaux(v: str, n: int = 2000) -> list:
+    """Découpe en morceaux de n caractères au sens de Notion (UTF-16) : un émoji compte pour 2.
+    Un découpage Python de 2 000 caractères qui contient un émoji dépasse la limite (Notion répond 400 ;
+    cas Eight Advisory, URL LinkedIn « xavier-bailly-🧮🤝📈🔗 », 14/12/2026)."""
+    out, cur, taille = [], [], 0
+    for ch in v:
+        w = 2 if ord(ch) > 0xFFFF else 1
+        if taille + w > n:
+            out.append("".join(cur))
+            cur, taille = [], 0
+        cur.append(ch)
+        taille += w
+    if cur:
+        out.append("".join(cur))
+    return out
+
+
 def _txt(v):
-    return {"rich_text": [{"text": {"content": str(v or "")[:2000]}}]}
+    m = _morceaux(str(v or ""))
+    return {"rich_text": [{"text": {"content": m[0] if m else ""}}]}
 
 
 def _txts(v):
     """Texte long (plus de 2 000 caractères) découpé en morceaux pour une propriété Notion."""
-    v = str(v or "")
-    return {"rich_text": [{"text": {"content": v[i:i + 2000]}} for i in range(0, len(v), 2000)][:100]}
+    m = _morceaux(str(v or ""))
+    if len(m) > 100:
+        print(f"[MEMOIRE] texte trop long pour Notion ({len(m)} morceaux) : coupé à 100")
+    return {"rich_text": [{"text": {"content": x}} for x in m][:100]}
 
 
 def _val(p, nom):
