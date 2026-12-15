@@ -1818,7 +1818,7 @@ async def relancer_corriges(req: Request):
     pages = [s["page"].replace("-", "") for s in socs if s.get("linkedin_corrige") and s["validation"] != "Écartée"]
     if not pages:
         return {"a_relancer": 0, "message": "aucune fiche à page LinkedIn corrigée en attente"}
-    rep = await _relancer(req, pages[:50], True, PLAN.NEGOS)          # compte de Lionel, au fil de l'eau (02/12)
+    rep = await _relancer(req, pages[:50], True, PLAN.NEGOS)          # profil de Marie depuis le 15/12, au fil de l'eau
     if isinstance(rep, dict):
         rep["restent"] = max(0, len(pages) - 50)
     return rep
@@ -2213,7 +2213,7 @@ async def partis_decider(page_id: str, pid: str, req: Request):
 
 
 # ───────────────────────── API : listes envoyées par les autres outils (prospection-hebdo…) ─────────────────────────
-# Tout ce qui arrive ici part sur le compte LinkedIn « automatisations » (origine « outils »), jamais sur celui des négos.
+# Tout ce qui arrive ici part en origine « outils » : profil LinkedIn de Lionel depuis le 15/12 (avant : celui de Marie).
 API_CLE = os.getenv("ENRICHISSEUR_API_KEY", "")
 API_MAX_SOCIETES = int(os.getenv("API_MAX_SOCIETES", "2000"))
 
@@ -2410,7 +2410,7 @@ h1{font-size:19px;margin:0 0 6px}p{color:#6b6478;font-size:13.5px;margin:0 0 16p
 input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9d4e2;border-radius:6px;font-size:15px}
 button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#3a2a5c;color:#fff;font-size:15px;cursor:pointer}
 .err{color:#a01c22}</style></head><body><form method="post" action="/v3/automatisations">
-<h1>Compte automatisations</h1><p>Runs manuels sur les crédits LinkedIn restants du compte automatisations.</p>
+<h1>Listes outils</h1><p>Runs manuels sur les crédits LinkedIn restants du compte des listes (profil de Lionel).</p>
 {{MSG}}<input type="password" name="mdp" placeholder="Mot de passe" autofocus required>
 <button type="submit">Entrer</button></form></body></html>"""
 
@@ -2426,8 +2426,8 @@ async def page_automatisations(req: Request, erreur: str = ""):
         html = f.read()
     a, b = html.index("<!--ORIGINE-->"), html.index("<!--/ORIGINE-->") + len("<!--/ORIGINE-->")
     html = (html[:a] + '<input type="hidden" id="origine" name="origine" value="outils">'
-            '<small id="origineInfo" style="display:block;margin-top:14px;color:var(--muted)">Tout part sur le compte LinkedIn '
-            '« automatisations ».</small>' + html[b:])
+            '<small id="origineInfo" style="display:block;margin-top:14px;color:var(--muted)">Tout part sur le profil LinkedIn '
+            'de Lionel (listes outils).</small>' + html[b:])
     try:
         q = await SUIVI.quota_du_jour()
         c = q.get("comptes", {}).get(PLAN.NOM_COMPTE[PLAN.compte(PLAN.OUTILS)], {})
@@ -2436,7 +2436,7 @@ async def page_automatisations(req: Request, erreur: str = ""):
         reste = "crédits du jour indisponibles"
     avert = "" if PLAN.deux_comptes() else " (compte négos pas encore branché : quota partagé avec les négos)"
     bandeau = ('<p style="background:#3a2a5c;color:#fff;padding:10px 14px;border-radius:8px;margin:0 0 14px">'
-               f'<b>Compte automatisations</b> · {reste}{avert}. Au-delà, la suite part le lendemain à {PLAN.etat()["reprise"]}. '
+               f'<b>Listes outils · LinkedIn de Lionel</b> · {reste}{avert}. Au-delà, la suite part le lendemain à {PLAN.etat()["reprise"]}. '
                '<a href="/v3/automatisations/sortir" style="color:#fff;float:right">Se déconnecter</a></p>')
     return html.replace("<!--BANDEAU-->", bandeau, 1)
 

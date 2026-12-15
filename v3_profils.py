@@ -7,7 +7,7 @@ Profile Scraper était absent ou en échec, les contacts restent « à vérifier
 
 Ici, par fichier (écran de validation, à côté de la liste de phoning) :
   1. aperçu : combien de profils restent à lire (rien n'est lancé, aucun quota consommé) ;
-  2. lecture : PROFILS_MAX profils au plus par passage, sur le compte LinkedIn « automatisations », dans la file
+  2. lecture : PROFILS_MAX profils au plus par passage, sur le compte LinkedIn des listes outils (Lionel depuis le 15/12), dans la file
      d'attente du compte et dans son quota du jour ; statuts et détails réécrits dans la mémoire Notion.
 Pas de Pipedrive, pas de Sales Navigator, aucun crédit Kaspr / Fullenrich. Le lancement n'est possible qu'après
 un aperçu du même fichier de moins d'une heure.
@@ -82,10 +82,10 @@ async def lancer(lancement: str, entrer_file, sortir_file, jobs: dict) -> dict:
     if not (ETAT["lancement"] == lancement.lower() and time.time() - ETAT["_apercu_le"] < 3600):
         return {"lance": False, "motif": "faites d'abord l'aperçu de ce fichier (il y a moins d'une heure)"}
     if not LI.pb_configure() or not LI.phantoms_du_job({"origine": PLAN.OUTILS})[2]:
-        return {"lance": False, "motif": "Profile Scraper du compte automatisations absent de Render (PB_PROFILE_SCRAPER_ID)"}
+        return {"lance": False, "motif": "Profile Scraper du compte des listes (Lionel) absent de Render"}
     reste = await _reste_quota()
     if not reste:
-        return {"lance": False, "motif": "quota LinkedIn du jour du compte automatisations atteint : relancez demain"}
+        return {"lance": False, "motif": "quota LinkedIn du jour du compte de Lionel atteint : relancez demain"}
     socs = await _societes(lancement)
     lot, pris = [], []
     for s, data, l in socs:                                   # sociétés entières, jusqu'au plafond du passage
@@ -112,7 +112,7 @@ async def _travailler(lancement: str, pris: list, lot: list, n_total: int, entre
     notion_id = ""
     try:
         notion_id = await SUIVI.notion_creer(job)
-        await SUIVI.maj(notion_id, {"Nb LinkedIn": len(lot)})   # compté sur le quota du compte automatisations
+        await SUIVI.maj(notion_id, {"Nb LinkedIn": len(lot)})   # compté sur le quota du compte des listes (Lionel)
         _log(f"« {lancement} » : {len(lot)} profils à lire sur {n_total}")
         ETAT["phase"] = "En attente du compte LinkedIn…"
         if not await entrer_file(job):

@@ -22,7 +22,8 @@ PB_SALESNAV = os.getenv("PB_SALESNAV_ID", "")
 PB_GMAPS = os.getenv("PB_GMAPS_ID", "")
 PB_PROFILS = os.getenv("PB_PROFILE_SCRAPER_ID", "")      # LinkedIn Profile Scraper : où travaillent les contacts du CRM
 # 2e compte Sales Navigator (« négos ») : mêmes phantoms dupliqués chez PhantomBuster avec le cookie du 2e compte.
-# Les phantoms ci-dessus restent ceux du compte « automatisations » (listes outils, veille, adresse pivot).
+# Les phantoms ci-dessus portent le cookie LinkedIn de Marie (veille, adresse pivot, et depuis le 15/12 les demandes
+# ponctuelles de l'enrichisseur) ; les phantoms _NEGOS portent celui de Lionel (listes outils depuis le 15/12).
 # URL Finder et Google Maps n'utilisent pas de cookie LinkedIn : partagés, sauf si une copie existe pour les négos
 # (sinon, deux listes lancées à la même heure se les disputent : « Maximum number of parallel executions reached »).
 PB_URL_FINDER_NEGOS = os.getenv("PB_URL_FINDER_ID_NEGOS", "")
@@ -71,10 +72,15 @@ def pb_configure() -> bool:
 
 
 def phantoms_du_job(job: dict) -> tuple:
-    """(Company Scraper, Sales Navigator, Profile Scraper) du compte LinkedIn du job : compte « négos » pour les demandes
-    des négos quand ses phantoms sont dans Render, sinon les phantoms actuels (compte « automatisations » ou compte unique)."""
+    """(Company Scraper, Sales Navigator, Profile Scraper) du compte LinkedIn du job.
+    Depuis le 15/12/2026 (LinkedIn avertissait Marie chaque jour d'un excès de requêtes) :
+      · listes outils (origine « outils » : organizations-…, géolocalisation, prospection hebdo) → phantoms _NEGOS,
+        qui portent le cookie de Lionel ;
+      · tout le reste (lancements des négos, partis, relances, lecture des profils) → phantoms sans suffixe,
+        qui portent le cookie de Marie.
+    Un seul compte branché (pas de phantoms _NEGOS) : phantoms sans suffixe pour tout."""
     import v3_planning as PLAN
-    if PLAN.compte(job.get("origine", "")) == PLAN.NEGOS:
+    if PLAN.compte(job.get("origine", "")) == PLAN.OUTILS:
         return PB_SCRAPER_NEGOS, PB_SALESNAV_NEGOS, PB_PROFILS_NEGOS
     return PB_SCRAPER, PB_SALESNAV, PB_PROFILS
 
@@ -82,7 +88,7 @@ def phantoms_du_job(job: dict) -> tuple:
 def phantoms_sans_cookie_du_job(job: dict) -> tuple:
     """(URL Finder, Google Maps) du run : la copie des négos si elle est dans Render, sinon les phantoms communs."""
     import v3_planning as PLAN
-    if PLAN.compte(job.get("origine", "")) == PLAN.NEGOS:
+    if PLAN.compte(job.get("origine", "")) == PLAN.NEGOS:           # pas de cookie LinkedIn : inchangé par la bascule du 15/12
         return PB_URL_FINDER_NEGOS or PB_URL_FINDER, PB_GMAPS_NEGOS or PB_GMAPS
     return PB_URL_FINDER, PB_GMAPS
 

@@ -25,7 +25,7 @@ import v3_validation as VALID
 ETATS = ("à valider", "validé", "écarté", "introuvable")
 IDF = ("75", "77", "78", "91", "92", "93", "94", "95")
 SEUIL_EFFECTIF = 10
-ORIGINE = PLAN.NEGOS                     # compte LinkedIn de Lionel (02/12)
+ORIGINE = PLAN.NEGOS                     # profil LinkedIn de Marie depuis le 15/12 (Lionel du 02/12 au 15/12)
 
 
 def jour_des_partis(t=None) -> bool:

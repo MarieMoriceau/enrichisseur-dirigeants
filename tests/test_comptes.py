@@ -40,8 +40,9 @@ def test_phantoms(monkeypatch):
     monkeypatch.setattr(LI, "PB_SCRAPER_NEGOS", "negos_s"); monkeypatch.setattr(LI, "PB_SALESNAV_NEGOS", "negos_sn")
     monkeypatch.setattr(LI, "PB_PROFILS_NEGOS", "")
     _deux(monkeypatch)
-    assert LI.phantoms_du_job({"origine": "negos"}) == ("negos_s", "negos_sn", "")   # jamais le Profile Scraper de l'autre compte
-    assert LI.phantoms_du_job({"origine": "outils"}) == ("auto_s", "auto_sn", "auto_p")
+    # bascule du 15/12 : listes outils sur les phantoms _NEGOS (Lionel), le reste sur les phantoms sans suffixe (Marie)
+    assert LI.phantoms_du_job({"origine": "outils"}) == ("negos_s", "negos_sn", "")   # jamais le Profile Scraper de l'autre compte
+    assert LI.phantoms_du_job({"origine": "negos"}) == ("auto_s", "auto_sn", "auto_p")
     _deux(monkeypatch, False)
     assert LI.phantoms_du_job({"origine": "negos"}) == ("auto_s", "auto_sn", "auto_p")   # compte unique
 

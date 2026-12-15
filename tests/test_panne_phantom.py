@@ -256,4 +256,4 @@ def test_relancer_vides_ecarte_les_programmees(monkeypatch):
     app = FastAPI(); app.include_router(v3.router); c = TestClient(app)
     r = c.get("/v3/validation/api/relancer-vides", params={"lancement": "Prospection hebdo 20/10 (suite 1/3)", "origine": "negos"}).json()
     assert r["a_relancer"] == 2 and r["deja_programmees"] == 2 and sorted(r["exemples"]) == ["klox", "lazeo"]
-    assert r["compte_linkedin"] == "négos"
+    assert r["compte_linkedin"] == "Marie"
