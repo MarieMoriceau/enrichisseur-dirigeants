@@ -188,6 +188,21 @@ async def decider(page_id: str, req: Request):
     data = await MEM.lire(page_id)
     org_id = id_garde(info, str((data or {}).get("id") or ""))
     fiches = {f["id"]: f for f in await candidats(info["nom"], org_id)}
+    # La liste est refaite au clic : plafond de MAX_FICHES et ordre de la recherche Pipedrive variable, une fiche affichée
+    # peut en sortir (La Française, 15/12). Chaque fiche demandée absente est relue seule : active et du même nom = acceptée.
+    import v3
+    demandes = [str(i) for i in (b.get("ids") or []) + (b.get("fusionner") or []) + [b.get("garder") or ""] if str(i).isdigit()]
+    absentes = {}
+    manquantes = [i for i in dict.fromkeys(demandes) if i not in fiches]
+    if manquantes:
+        async with httpx.AsyncClient(timeout=20) as c:
+            champs = await _champs(c)
+            for i in manquantes:
+                f = await _fiche(c, i, champs)
+                if f and (i == str(org_id) or v3.meme_societe_crm(info["nom"], f["nom"])):
+                    fiches[i] = f
+                else:
+                    absentes[i] = "supprimée ou déjà fusionnée dans Pipedrive" if not f else f"nom différent ({f['nom']})"
     le = datetime.now(timezone.utc).isoformat(timespec="seconds")
     qui = VALID.utilisateur(req)
     action = b.get("action")
@@ -200,6 +215,9 @@ async def decider(page_id: str, req: Request):
         garder = str(b.get("garder") or "")
         autres = [str(i) for i in b.get("fusionner") or [] if str(i) != garder]
         if garder not in fiches or not autres or any(i not in fiches for i in autres):
+            if absentes:
+                return JSONResponse({"erreur": "fiche(s) refusée(s) : " + " ; ".join(f"{i} {m}" for i, m in absentes.items())
+                                               + ". Rechargez la société."}, 400)
             return JSONResponse({"erreur": "fiches inconnues : rechargez la société"}, 400)
         if b.get("confirmer") is not True:
             return JSONResponse({"erreur": "confirmation manquante"}, 400)

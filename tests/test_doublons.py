@@ -97,3 +97,22 @@ def test_fonction_intitule(monkeypatch):
     f = asyncio.run(lire())
     assert [(p["nom"], p["fonction"]) for p in f["dirigeants"]] == [("Emily Grimshaw", "Avocat Associé")]
     assert f["autres_personnes"] == 1
+
+
+def test_fiche_hors_recherche_au_clic(monkeypatch):
+    """La Française (15/12) : une fiche affichée sort de la recherche refaite au clic (plafond, ordre variable)."""
+    fusions = []
+    c, _ = _client(monkeypatch, fusions)
+    ORGS["5300"] = {"id": 5300, "name": "Botify SAS", "address": "Paris"}       # absente des résultats de recherche
+    try:
+        url = f"/v3/validation/api/doublons/{PAGE}"
+        vrai = D.candidats
+        async def sans_5300(nom, org_id):
+            return [f for f in await vrai(nom, org_id) if f["id"] != "5300"]
+        monkeypatch.setattr(D, "candidats", sans_5300)
+        r = c.post(url, json={"action": "fusionner", "garder": "4101", "fusionner": ["5300"], "confirmer": True})
+        assert r.status_code == 200 and fusions == [("5300", 4101)]
+        r = c.post(url, json={"action": "fusionner", "garder": "4101", "fusionner": ["7000"], "confirmer": True})
+        assert r.status_code == 400 and "nom différent" in r.json()["erreur"] and fusions == [("5300", 4101)]
+    finally:
+        ORGS.pop("5300", None)
