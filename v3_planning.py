@@ -1,6 +1,12 @@
 """
 Enrichisseur v3 — quel compte LinkedIn (Sales Navigator) sert à quoi
 
+  ⚠ Bascule du 15/12/2026 (LinkedIn avertissait Marie chaque jour) : les listes outils (origine « outils ») passent
+    par les phantoms _NEGOS (cookie de Lionel) ; les négos, partis, relances et la lecture des profils (origine
+    « negos ») par les phantoms sans suffixe (cookie de Marie). Les origines et le quota (150/jour/compte) ne
+    changent pas ; seul le profil LinkedIn derrière chaque origine est inversé (v3_linkedin.phantoms_du_job).
+    Le texte ci-dessous décrit l'ancienne répartition.
+
   · Deux comptes Sales Navigator, chacun avec ses propres phantoms PhantomBuster (le cookie LinkedIn est
     enregistré dans le phantom, pas dans le code) :
       - compte « automatisations » = les phantoms actuels (PB_COMPANY_SCRAPER_ID, PB_SALESNAV_ID, PB_PROFILE_SCRAPER_ID).
@@ -29,7 +35,7 @@ PARIS = ZoneInfo("Europe/Paris")
 OUTILS, NEGOS = "outils", "negos"
 UNIQUE = "unique"
 LIBELLE = {OUTILS: "liste outils (géolocalisation / prospection hebdo)", NEGOS: "demande de négo"}
-NOM_COMPTE = {OUTILS: "automatisations", NEGOS: "négos", UNIQUE: "unique"}
+NOM_COMPTE = {OUTILS: "Lionel", NEGOS: "Marie", UNIQUE: "unique"}   # profil LinkedIn utilisé (bascule du 15/12/2026)
 
 
 def _heure(txt: str, defaut: str) -> dtime:
@@ -130,7 +136,8 @@ def compte_txt(origine: str) -> str:
 def etat() -> dict:
     t = maintenant()
     if deux_comptes():
-        msg = "Deux comptes LinkedIn : automatisations (listes outils) et négos. Aucun créneau, 150 sociétés par jour et par compte."
+        msg = ("Deux comptes LinkedIn : Lionel (listes outils) et Marie (négos, partis, relances, profils). "
+               "Aucun créneau, 150 sociétés par jour et par compte.")
     else:
         msg = "Un seul compte LinkedIn branché : listes outils et négos partagent le quota du jour."
     msg += f" Listes reportées : {libelle_jour(prochaine_reprise(t))}."
