@@ -5,6 +5,7 @@ avec un bouton de l'écran de validation, au lieu de passer par un fichier d'imp
 Règles de Marie : envoi par bouton (aperçu, puis les 50 premières opérations, puis le reste) ; la valeur validée
 écrase celle de Pipedrive ; suppressions faites par l'outil après une confirmation à part ; contact « parti » =
 détaché de son organisation.
+Depuis le 18/12 : les partis (détachés ou retrouvés) ne vont plus dans Pipedrive mais dans HubSpot (v3_envoi_hubspot).
 
 Les opérations partent des mêmes lignes que l'export (`v3_export._tables`). Chaque opération a une clé et une
 signature : ce qui a déjà été envoyé à l'identique n'est pas renvoyé. Journal par société dans la colonne Notion
@@ -188,16 +189,10 @@ def operations(t: dict, journaux: dict, champs: dict) -> tuple:
                 ajouter(ops, l["_page"], f"c:{pid}", "pers_maj", f"{l['_nom_complet']} · {l['Société']} (corrigé)", personne_id=pid,
                         org_id="", corps=corps)
         elif dec == "marquer parti":
-            ajouter(ops, l["_page"], f"c:{pid}", "pers_detacher", f"{l['_nom_complet']} · parti de {l['Société']}", personne_id=pid)
+            continue                                 # partis : HubSpot seulement depuis le 18/12 (v3_envoi_hubspot)
         elif dec == "à supprimer":
             ajouter(suppr, l["_page"], f"c:{pid}", "pers_supprimer", f"{l['_nom_complet']} ({l['Société']})", personne_id=pid)
-    for l in t["partis"]:
-        pid = str(l.get("ID personne Pipedrive") or "")
-        if pid and l.get("Nouvelle société"):
-            corps = {k: v for k, v in _pers_corps(l, champs, email_cle="Nouvel e-mail").items() if k not in ("name", "first_name", "last_name")}
-            ajouter(ops, l["_page"], f"d:{pid}", "parti_maj", f"{l['_nom_complet']} → {l['Nouvelle société']}", personne_id=pid,
-                    org_nom=l["Nouvelle société"], org_site=l.get("Company Domain Name", ""), org_adresse=l.get("_adresse", ""),
-                    ancien_email=l.get("Email actuel (clé HubSpot)", ""), corps=corps)
+    # partis retrouvés : envoyés dans HubSpot seulement depuis le 18/12 (décision de Marie), plus dans Pipedrive
     vues = set()
     for l in t["suppr"]:
         if l.get("ID Pipedrive") and str(l["ID Pipedrive"]) not in vues:     # une même fiche peut figurer deux fois

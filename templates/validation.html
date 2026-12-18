@@ -161,7 +161,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
   </div>
 </div>
 <div class="card export" id="envoiPd">
-  <div><b>Envoyer dans Pipedrive</b> <span class="msg">écrit directement dans Pipedrive tout ce qui est validé (sociétés, contacts, partis). On regarde d'abord l'aperçu, puis on envoie les 50 premières opérations, puis le reste. Les suppressions sont confirmées à part.</span></div>
+  <div><b>Envoyer dans Pipedrive</b> <span class="msg">écrit directement dans Pipedrive tout ce qui est validé (sociétés, contacts ; les partis vont dans HubSpot, encart suivant). On regarde d'abord l'aperçu, puis on envoie les 50 premières opérations, puis le reste. Les suppressions sont confirmées à part.</span></div>
   <div class="actions" style="margin-top:8px">
     <button class="btn primary" id="epApercu" type="button">Préparer l'aperçu</button>
     <button class="btn ghost" id="epEssai" type="button" hidden>Envoyer les 50 premières</button>
@@ -170,6 +170,16 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <span class="msg" id="epMsg"></span>
   </div>
   <div id="epVue"></div>
+</div>
+<div class="card export" id="envoiHs">
+  <div><b>Envoyer les partis dans HubSpot</b> <span class="msg">contacts marqués partis (retirés de leur société) et partis retrouvés (nouvelle société, poste, nouvel e-mail), y compris ceux déjà traités avant. Aperçu, puis les 50 premiers, puis le reste.</span></div>
+  <div class="actions" style="margin-top:8px">
+    <button class="btn primary" id="ehApercu" type="button">Préparer l'aperçu</button>
+    <button class="btn ghost" id="ehEssai" type="button" hidden>Envoyer les 50 premiers</button>
+    <button class="btn ghost" id="ehTout" type="button" hidden>Envoyer tout le reste</button>
+    <span class="msg" id="ehMsg"></span>
+  </div>
+  <div id="ehVue"></div>
 </div>
 <div class="card export" id="exportPd">
   <div><b>Export Pipedrive</b> <span class="msg">les mêmes données au format d'import Pipedrive (mise à jour par l'ID Pipedrive) ; un onglet à importer à la fois, dans l'ordre du Lisez-moi</span></div>
@@ -220,7 +230,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
 // Rôle injecté par le serveur. Négo (depuis le 03/12) : ses sociétés seulement, sans les outils admin.
 const ROLE = "{{ROLE}}", MOI = "{{MOI}}", NEGO = ROLE === "negos";
 if (NEGO) {
-  ["#export", "#envoiPd", "#exportPd", "#partis", "#qui", "#relCorr", "#profils"].forEach(id => { const e = $id(id); if (e) e.hidden = true; });
+  ["#export", "#envoiPd", "#envoiHs", "#exportPd", "#partis", "#qui", "#relCorr", "#profils"].forEach(id => { const e = $id(id); if (e) e.hidden = true; });
   document.title = "Validation de mes sociétés";
   $id("h1").textContent = "Validation de mes sociétés" + (MOI ? " · " + MOI : "");
   $id("#sousTitre").innerHTML = `Vos sociétés seulement. Pour chacune : l'adresse, le SIREN, la page LinkedIn, les contacts déjà dans Pipedrive, puis les nouveaux contacts. `
@@ -1201,6 +1211,47 @@ $("#epApercu").onclick = async () => {
 $("#epEssai").onclick = () => confirm("Envoyer dans Pipedrive les 50 premières opérations montrées dans le tableau ?") && lancerEnvoi({lot: "essai"});
 $("#epTout").onclick = () => confirm("Envoyer dans Pipedrive toutes les opérations de l'aperçu ?") && lancerEnvoi({lot: "tout"});
 if (!NEGO) epSuivre();
+// Partis dans HubSpot (18/12) : même déroulé que Pipedrive
+const TYPES_HS = {hs_detacher: "contacts partis retirés de leur société", hs_parti: "partis rattachés à leur nouvelle société"};
+let ehEssaiFait = false;
+function ehMessage(t, err) { $("#ehMsg").className = "msg" + (err ? " err" : ""); $("#ehMsg").textContent = t; }
+function ehDessiner(v) {
+  const liste = o => Object.entries(o || {}).map(([k, x]) => `<b>${esc(k)}</b> : ${esc(String(x ?? ""))}`).join("<br>") || "—";
+  $("#ehVue").innerHTML = !v ? "" : `
+    <p class="note"><b>${v.operations}</b> contact(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_HS[k] || k}`).join(", ") || "aucun"}.
+      ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyé(s) à l'identique, laissés de côté.` : ""}</p>
+    ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premiers : ce qui change dans HubSpot</summary>
+    <div class="tab-wrap"><table><thead><tr><th>Contact</th><th>Aujourd'hui dans HubSpot</th><th>Après l'envoi</th></tr></thead><tbody>
+    ${v.detail.map(d => `<tr><td><b>${esc(d.libelle)}</b><br><small>${esc(TYPES_HS[d.type] || d.type)}</small>${d.notes.length ? `<br><small class="err">${esc(d.notes.join(" ; "))}</small>` : ""}</td>
+      <td><small>${liste(d.avant)}</small></td><td><small>${liste(d.apres)}</small></td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
+  $("#ehEssai").hidden = !v || !v.operations || ehEssaiFait;
+  $("#ehTout").hidden = !v || !v.operations || !ehEssaiFait;
+}
+async function ehSuivre() {
+  let e; try { e = await api("/v3/validation/api/hubspot/etat"); } catch (er) { return; }
+  if (e.actif) {
+    ehMessage(e.total ? `${e.phase} : ${e.fait} / ${e.total}…` : `${e.phase}…`);
+    ["#ehApercu", "#ehEssai", "#ehTout"].forEach(b => $(b).disabled = true);
+    setTimeout(ehSuivre, 4000); return;
+  }
+  ["#ehApercu", "#ehEssai", "#ehTout"].forEach(b => $(b).disabled = false);
+  ehEssaiFait = !!e.essai_fait;
+  if (e.erreurs.length) ehMessage(`${e.phase} · ${e.erreurs.length} erreur(s) : ${e.erreurs.slice(0, 5).join(" ; ")}`, true);
+  else if (e.fin) ehMessage(`Envoi terminé : ${e.fait} contact(s). Préparez un nouvel aperçu pour la suite.`);
+  else if (e.apercu) ehMessage("Aperçu prêt : vérifiez le tableau avant d'envoyer.");
+  ehDessiner(e.apercu);
+}
+async function lancerEnvoiHs(corps) {
+  try { await api("/v3/validation/api/hubspot/envoyer", corps); if (corps.lot === "essai") ehEssaiFait = true; ehSuivre(); }
+  catch (e) { ehMessage(e.message, true); }
+}
+$("#ehApercu").onclick = async () => {
+  try { await api("/v3/validation/api/hubspot/apercu", {}); ehMessage("Aperçu en préparation (quelques minutes)…"); ehSuivre(); }
+  catch (e) { ehMessage(e.message, true); }
+};
+$("#ehEssai").onclick = () => confirm("Envoyer dans HubSpot les 50 premiers contacts montrés dans le tableau ?") && lancerEnvoiHs({lot: "essai"});
+$("#ehTout").onclick = () => confirm("Envoyer dans HubSpot tous les contacts de l'aperçu ?") && lancerEnvoiHs({lot: "tout"});
+if (!NEGO) ehSuivre();
 function suivrePipedrive(e) {
   const sel = $("#xpOnglet");
   if (!sel.options.length && (e.onglets_pipedrive || []).length)
