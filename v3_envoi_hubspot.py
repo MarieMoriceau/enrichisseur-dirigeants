@@ -53,7 +53,8 @@ def correspondances() -> dict:
 
 
 def ecartes() -> set:
-    """Partis écartés par Marie (data/partis_ecartes.csv) : jamais rattachés à une nouvelle société."""
+    """Partis remis « à valider » par Marie (data/partis_ecartes.csv, 21/12) : rien n'est envoyé pour eux dans HubSpot,
+    ni rattachement ni retrait de l'ancienne société."""
     return {r["ID Pipedrive contact"].strip() for r in _lire_csv("partis_ecartes.csv") if r.get("ID Pipedrive contact")}
 
 
@@ -81,10 +82,10 @@ def operations(t: dict, journaux: dict) -> tuple:
         ops.append({"page": page, "cle": cle, "sig": sig, "type": type_, "libelle": libelle, **donnees})
 
     imposees, exclus = correspondances(), ecartes()
-    retrouves = {str(l.get("ID personne Pipedrive") or "") for l in t["partis"] if l.get("Nouvelle société")} - exclus
+    retrouves = {str(l.get("ID personne Pipedrive") or "") for l in t["partis"] if l.get("Nouvelle société")}
     for l in t["crm"]:
         pid = str(l.get("ID personne Pipedrive") or "")
-        if l.get("Décision") == "marquer parti" and pid and pid not in retrouves:     # retrouvé : rattaché plus bas
+        if l.get("Décision") == "marquer parti" and pid and pid not in retrouves and pid not in exclus:   # retrouvé : plus bas
             ajouter(l["_page"], f"c:{pid}", "hs_detacher", f"{l['_nom_complet']} · parti de {l['Société']}",
                     personne_id=pid, emails=[e for e in [l.get("Email")] if e], ancienne_societe=l.get("Société", ""))
     for l in t["partis"]:

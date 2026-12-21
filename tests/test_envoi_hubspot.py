@@ -212,10 +212,10 @@ def test_correspondance_imposee_sans_recherche(monkeypatch):
     assert not any("companies" in b for _, b, _ in appels)                          # ni recherche ni création
 
 
-def test_parti_ecarte_seulement_detache(monkeypatch):
+def test_parti_ecarte_jamais_envoye(monkeypatch):
     monkeypatch.setattr(H, "ecartes", lambda: {"77"})
     ops, _ = _ops()
-    assert [o["type"] for o in ops] == ["hs_detacher"]
+    assert ops == []                                                           # ni rattachement ni retrait
 
 
 def test_recherche_par_nom_stricte(monkeypatch):
