@@ -1305,10 +1305,16 @@ function dessinerPartis() {
   $("#pVoir").textContent = $("#pTable").hidden ? "Afficher" : "Masquer";
   if (!L.length) { $("#pTable").innerHTML = `<p class="msg">${pTous ? "Aucun parti recherché pour l'instant." : "Rien à valider."} <a href="#" id="pTous">${pTous ? "" : "Voir tout"}</a></p>`; }
   else $("#pTable").innerHTML = `<p class="msg"><a href="#" id="pTous">${pTous ? "Seulement ceux à valider" : "Voir aussi les validés, écartés et introuvables"}</a></p>
-    <div class="tab-wrap"><table><thead><tr><th>Contact</th><th>Avant</th><th>Maintenant</th><th>Fonction</th><th>E-mail</th><th></th></tr></thead><tbody>
+    <div class="ligne-partis" style="margin-top:10px">
+      <label><input type="checkbox" id="pTout"> Tout cocher</label>
+      <button class="btn primary" id="pGrpVal" disabled>Valider la sélection</button>
+      <button class="btn ghost" id="pGrpEc" disabled>Écarter la sélection</button>
+      <span class="msg" id="pGrpMsg"></span></div>
+    <div class="tab-wrap"><table><thead><tr><th></th><th>Contact</th><th>Avant</th><th>Maintenant</th><th>Fonction</th><th>E-mail</th><th></th></tr></thead><tbody>
     ${L.map((x, i) => {
       const k = PARTIS.indexOf(x), fait = x.etat !== "à valider";
       return `<tr class="${fait ? "fait" : ""}">
+        <td>${fait ? "" : `<input type="checkbox" data-pc="${k}">`}</td>
         <td><b>${esc(x.nom_complet)}</b> <a class="lien-li" href="${esc(x.linkedin)}" target="_blank" rel="noopener">ouvrir ↗</a></td>
         <td>${esc(x.ancienne_societe)}<small>${esc(x.ancienne_fonction || "")}</small></td>
         <td>${x.nouvelle_societe ? `${x.linkedin_societe ? `<a href="${esc(x.linkedin_societe)}" target="_blank" rel="noopener">${esc(x.nouvelle_societe)}</a>` : esc(x.nouvelle_societe)}
@@ -1321,14 +1327,39 @@ function dessinerPartis() {
     }).join("")}</tbody></table></div>`;
   const t = $("#pTous"); t && (t.onclick = ev => { ev.preventDefault(); pTous = !pTous; dessinerPartis(); });
   document.querySelectorAll("#pTable [data-pa]").forEach(b => b.onclick = async () => {
-    const x = PARTIS[+b.dataset.k], corps = {etat: b.dataset.pa};
-    const f = document.querySelector(`[data-pf="${b.dataset.k}"]`), m = document.querySelector(`[data-pe="${b.dataset.k}"]`);
-    if (f && f.value.trim()) corps.fonction = f.value.trim();
-    if (m && m.value.trim()) corps.email = m.value.trim();
     b.disabled = true;
-    try { Object.assign(x, await api(`/v3/validation/api/partis/${x.page}/${encodeURIComponent(x.id)}`, corps)); dessinerPartis(); partis(); }
+    try { await decidePartiK(+b.dataset.k, b.dataset.pa); dessinerPartis(); partis(); }
     catch (e) { alert(e.message); b.disabled = false; }
   });
+  // 21/12 : cases à cocher, valider ou écarter par groupe (une ligne après l'autre : plusieurs partis partagent une page Notion)
+  const cases = () => [...document.querySelectorAll("#pTable [data-pc]")];
+  const majGrp = () => { const n = cases().filter(c => c.checked).length;
+    $("#pGrpVal").disabled = $("#pGrpEc").disabled = !n;
+    $("#pGrpVal").textContent = n ? `Valider la sélection (${n})` : "Valider la sélection";
+    $("#pGrpEc").textContent = n ? `Écarter la sélection (${n})` : "Écarter la sélection"; };
+  cases().forEach(c => c.onchange = majGrp);
+  $("#pTout") && ($("#pTout").onchange = ev => { cases().forEach(c => c.checked = ev.target.checked); majGrp(); });
+  const groupe = async etat => {
+    const ks = cases().filter(c => c.checked).map(c => +c.dataset.pc);
+    if (!ks.length || !confirm(`${etat === "validé" ? "Valider" : "Écarter"} ${ks.length} contact(s) parti(s) ?`)) return;
+    $("#pGrpVal").disabled = $("#pGrpEc").disabled = true;
+    const erreurs = [];
+    for (const [i, k] of ks.entries()) {
+      $("#pGrpMsg").textContent = `${i + 1} / ${ks.length}…`;
+      try { await decidePartiK(k, etat); } catch (e) { erreurs.push(`${PARTIS[k].nom_complet} : ${e.message}`); }
+    }
+    dessinerPartis(); partis();
+    $("#pGrpMsg").textContent = `${ks.length - erreurs.length} enregistré(s)` + (erreurs.length ? ` · ${erreurs.length} refusé(s) : ${erreurs.join(" ; ")}` : "");
+  };
+  $("#pGrpVal") && ($("#pGrpVal").onclick = () => groupe("validé"));
+  $("#pGrpEc") && ($("#pGrpEc").onclick = () => groupe("écarté"));
+}
+async function decidePartiK(k, etat) {
+  const x = PARTIS[k], corps = {etat};
+  const f = document.querySelector(`[data-pf="${k}"]`), m = document.querySelector(`[data-pe="${k}"]`);
+  if (f && f.value.trim()) corps.fonction = f.value.trim();
+  if (m && m.value.trim()) corps.email = m.value.trim();
+  Object.assign(x, await api(`/v3/validation/api/partis/${x.page}/${encodeURIComponent(x.id)}`, corps));
 }
 $("#pVoir").onclick = () => { $("#pTable").hidden = !$("#pTable").hidden; dessinerPartis(); };
 $("#pLancer").onclick = async () => {
