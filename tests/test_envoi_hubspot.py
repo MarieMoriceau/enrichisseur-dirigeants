@@ -97,3 +97,80 @@ def test_contact_absent_en_erreur(monkeypatch):
     ops[0]["personne_id"], ops[0]["emails"] = "999", []
     asyncio.run(H._envoyer(ops, {}))
     assert H.ETAT["erreurs"] and "absent de HubSpot" in H.ETAT["erreurs"][0]
+
+
+def _serveur_domaines(monkeypatch, societes):
+    """societes : {domaine: (id, nom)} renvoyés par la recherche par domaine."""
+    appels = []
+    def rep(req: httpx.Request):
+        corps = json.loads(req.content) if req.content else None
+        appels.append((req.method, req.url.path, corps))
+        p = req.url.path
+        if p == "/crm/v3/objects/contacts/search":
+            return httpx.Response(200, json={"results": [{"id": "500", "properties": {"email": "paul@botify.com"}}]})
+        if p == "/crm/v4/objects/contacts/500/associations/companies":
+            return httpx.Response(200, json={"results": []})
+        if p == "/crm/v3/objects/companies/search":
+            if corps.get("filterGroups"):
+                dom = corps["filterGroups"][0]["filters"][0]["value"]
+                if dom in societes:
+                    i, n = societes[dom]
+                    return httpx.Response(200, json={"results": [{"id": i, "properties": {"name": n, "domain": dom}}]})
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(200, json={})
+    vrai = httpx.AsyncClient
+    monkeypatch.setattr(H.httpx, "AsyncClient", lambda **kw: vrai(transport=httpx.MockTransport(rep)))
+    monkeypatch.setattr(v3, "HUBSPOT_TOKEN", "jeton"); monkeypatch.setattr(H, "PAUSE", 0)
+    return appels
+
+
+def _op_1889():
+    ops, _ = _ops()
+    o = dict(ops[0])
+    o.update(org_nom="1889 Experience", org_domaine="", nouvel_email="", ancien_email="aurelie.deroyer@1889experience.com",
+             ancienne_societe="Lagardère")
+    return o
+
+
+def test_societe_trouvee_par_domaine_de_l_email(monkeypatch):
+    _serveur_domaines(monkeypatch, {"1889experience.com": ("475886425318", "1889")})
+    async def go():
+        async with httpx.AsyncClient() as c:
+            return await H.societe_du_parti(c, _op_1889(), creer=False)
+    sid, comment, nom, dom = asyncio.run(go())
+    assert (sid, nom, dom) == ("475886425318", "1889", "1889experience.com") and "ancien e-mail" in comment
+
+
+def test_ancien_email_de_l_ancienne_societe_ignore(monkeypatch):
+    _serveur_domaines(monkeypatch, {"botify.com": ("11", "Botify")})
+    op = _op_1889()
+    op.update(ancien_email="paul@botify.com", ancienne_societe="Botify", org_nom="Neo")
+    async def go():
+        async with httpx.AsyncClient() as c:
+            return await H.societe_du_parti(c, op, creer=False)
+    assert asyncio.run(go())[:2] == ("", "à créer")
+
+
+def test_webmail_jamais_utilise():
+    assert H.domaine_email("jean@gmail.com") == "" and H.domaine_email("a@Neo.FR") == "neo.fr"
+
+
+def test_apercu_complet_et_csv(monkeypatch):
+    _serveur_domaines(monkeypatch, {"neo.fr": ("22", "NEO SAS")})
+    ops, _ = _ops()
+    ops = ops * 60                                                     # plus que les 50 du détail
+    async def donnees():
+        return F.socs()
+    import v3_export as EXP
+    monkeypatch.setattr(EXP, "_donnees", donnees)
+    monkeypatch.setattr(H, "operations", lambda t, j: (ops, 0))
+    asyncio.run(H._faire_apercu())
+    v = H.ETAT["apercu"]["vue"]
+    assert len(v["detail"]) == H.ESSAI and len(H.ETAT["apercu"]["lignes"]) == 60 and v["societes"] == {"trouvée": 60}
+    from fastapi.testclient import TestClient
+    from fastapi import FastAPI
+    app = FastAPI(); app.include_router(H.router)
+    monkeypatch.setattr(H.VALID, "_refus", lambda req, r: None)
+    r = TestClient(app).get("/v3/validation/api/hubspot/apercu.csv")
+    lignes = r.content.decode("utf-8-sig").splitlines()
+    assert r.status_code == 200 and len(lignes) == 61 and "Record ID société" in lignes[0] and ";22;neo.fr;" in lignes[1]

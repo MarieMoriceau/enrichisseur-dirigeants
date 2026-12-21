@@ -131,27 +131,45 @@ async def _noms_societes(c, ids: list) -> list:
     return [(x.get("properties") or {}).get("name") or x["id"] for x in d.get("results") or []]
 
 
+def domaine_email(e: str) -> str:
+    """Domaine d'une adresse, vide pour les messageries grand public (gmail, outlook…)."""
+    from formats_email import WEBMAILS
+    d = (e or "").strip().lower().rpartition("@")[2]
+    return "" if not d or d in WEBMAILS else d
+
+
 async def societe_du_parti(c, op: dict, creer: bool = True) -> tuple:
-    """(id, comment trouvée) : par domaine, puis par nom ; créée sinon (si creer)."""
+    """(id, comment trouvée, nom HubSpot, domaine HubSpot). Ordre (21/12, demande de Marie) : domaine de la nouvelle
+    société, domaine du nouvel e-mail, domaine de l'ancien e-mail, puis nom ; créée sinon (si creer).
+    Par l'ancien e-mail, la société trouvée est écartée si c'est l'ancienne société (même nom)."""
     import v3
-    if op.get("org_domaine"):
-        r = await _chercher(c, "companies", [{"propertyName": "domain", "operator": "EQ", "value": op["org_domaine"]}], ["name", "domain"])
-        if r:
-            return str(r[0]["id"]), f"trouvée par domaine : {(r[0].get('properties') or {}).get('name')}"
+    essais = [(op.get("org_domaine"), "domaine")]
+    for cle, quoi in (("nouvel_email", "domaine du nouvel e-mail"), ("ancien_email", "domaine de l'ancien e-mail")):
+        essais.append((domaine_email(op.get(cle)), quoi))
+    vus = set()
+    for dom, quoi in essais:
+        if not dom or dom in vus:
+            continue
+        vus.add(dom)
+        for x in await _chercher(c, "companies", [{"propertyName": "domain", "operator": "EQ", "value": dom}], ["name", "domain"]):
+            p = x.get("properties") or {}
+            if quoi.endswith("ancien e-mail") and op.get("ancienne_societe") and v3.meme_societe_crm(op["ancienne_societe"], p.get("name") or ""):
+                continue                                 # c'est l'ancienne société : on ne l'y rattache pas
+            return str(x["id"]), f"trouvée par {quoi}", p.get("name") or "", p.get("domain") or dom
     d = await _req(c, "POST", "/crm/v3/objects/companies/search",
                    json={"query": op["org_nom"], "properties": ["name", "domain"], "limit": 10})
     for x in d.get("results") or []:
-        nom = (x.get("properties") or {}).get("name") or ""
-        if v3.meme_societe_crm(op["org_nom"], nom):
-            return str(x["id"]), f"trouvée par nom : {nom}"
+        p = x.get("properties") or {}
+        if v3.meme_societe_crm(op["org_nom"], p.get("name") or ""):
+            return str(x["id"]), "trouvée par nom", p.get("name") or "", p.get("domain") or ""
     if not creer:
-        return "", "à créer"
+        return "", "à créer", "", op.get("org_domaine") or ""
     from v3 import decouper_adresse
     rue, cp, ville = decouper_adresse(op.get("org_adresse") or "")
     props = {k: v for k, v in {"name": op["org_nom"], "domain": op.get("org_domaine"), "linkedin_company_page": op.get("org_linkedin"),
                                "address": rue, "zip": cp, "city": ville}.items() if v}
     cree = await _req(c, "POST", "/crm/v3/objects/companies", json={"properties": props})
-    return str(cree["id"]), "créée"
+    return str(cree["id"]), "créée", op["org_nom"], op.get("org_domaine") or ""
 
 
 async def executer(op: dict, c: httpx.AsyncClient) -> str:
@@ -166,7 +184,8 @@ async def executer(op: dict, c: httpx.AsyncClient) -> str:
         return f"contact {cid} détaché de {len(anciennes)} société(s)"
     if op["type"] != "hs_parti":
         raise RuntimeError(f"opération inconnue {op['type']}")
-    sid, comment = await societe_du_parti(c, op)
+    sid, comment, nom_hs, _ = await societe_du_parti(c, op)
+    comment = f"{comment} : {nom_hs}" if nom_hs and comment != "créée" else comment
     props = {k: v for k, v in {"jobtitle": op.get("poste"), "hs_linkedin_url": op.get("linkedin"), "company": op["org_nom"]}.items() if v}
     actuel = ((contact.get("properties") or {}).get("email") or "").lower()
     nouvel = (op.get("nouvel_email") or "").strip()
@@ -194,24 +213,44 @@ async def executer(op: dict, c: httpx.AsyncClient) -> str:
 
 
 # ───────────────────────── aperçu, envoi ─────────────────────────
-async def _avant_apres(c, op: dict) -> tuple:
-    """(aujourd'hui dans HubSpot, après l'envoi, remarques) pour le tableau de l'aperçu. Rien n'est écrit."""
+async def _avant_apres(c, op: dict, detail: bool, cache: dict) -> tuple:
+    """(aujourd'hui dans HubSpot, après l'envoi, remarques, ligne du CSV). Rien n'est écrit.
+    detail=False : seulement ce qu'il faut pour le CSV (pas les sociétés associées aujourd'hui)."""
+    ligne = {"Contact": op["libelle"].split(" → ")[0].split(" · ")[0], "Opération": TYPES_LIBELLES[op["type"]],
+             "ID Pipedrive": op["personne_id"], "Record ID contact": "", "E-mail HubSpot actuel": "", "Nouvel e-mail": op.get("nouvel_email", ""),
+             "Ancienne société": op.get("ancienne_societe", ""), "Nouvelle société": op.get("org_nom", ""),
+             "Société HubSpot": "", "Trouvée / à créer": "", "Record ID société": "", "Domaine": "", "Remarque": ""}
     try:
         contact = await trouver_contact(c, op)
         if not contact:
-            return {}, {}, ["contact absent de HubSpot : sera en erreur"]
+            ligne["Remarque"] = "contact absent de HubSpot : sera en erreur"
+            return {}, {}, [ligne["Remarque"]], ligne
         p = contact.get("properties") or {}
-        soc = await _noms_societes(c, await _societes_du_contact(c, str(contact["id"])))
-        avant = {"Fiche HubSpot": contact["id"], "E-mail": p.get("email") or "", "Poste": p.get("jobtitle") or "",
-                 "Sociétés associées": ", ".join(soc) or "(aucune)"}
+        ligne.update({"Record ID contact": contact["id"], "E-mail HubSpot actuel": p.get("email") or ""})
+        avant = {}
+        if detail:
+            soc = await _noms_societes(c, await _societes_du_contact(c, str(contact["id"])))
+            avant = {"Fiche HubSpot": contact["id"], "E-mail": p.get("email") or "", "Poste": p.get("jobtitle") or "",
+                     "Sociétés associées": ", ".join(soc) or "(aucune)"}
         if op["type"] == "hs_detacher":
-            return avant, {"Sociétés associées": "(aucune)"}, []
-        sid, comment = await societe_du_parti(c, op, creer=False)
+            ligne["Trouvée / à créer"] = "sans objet (retiré de ses sociétés)"
+            return avant, {"Sociétés associées": "(aucune)"}, [], ligne
+        cle = (op.get("org_domaine"), domaine_email(op.get("nouvel_email")), domaine_email(op.get("ancien_email")),
+               op["org_nom"], op.get("ancienne_societe"))
+        if cle not in cache:
+            cache[cle] = await societe_du_parti(c, op, creer=False)
+        sid, comment, nom_hs, dom = cache[cle]
+        ligne.update({"Société HubSpot": nom_hs, "Trouvée / à créer": comment, "Record ID société": sid, "Domaine": dom})
+        lib = f"{nom_hs} ({comment}, {sid})" if sid else f"{op['org_nom']} (à créer)"
         apres = {"E-mail": op.get("nouvel_email") or p.get("email") or "", "Poste": op.get("poste") or p.get("jobtitle") or "",
-                 "Sociétés associées": f"{op['org_nom']} ({comment})"}
-        return avant, apres, []
+                 "Sociétés associées": lib}
+        return avant, apres, [], ligne
     except RuntimeError as e:
-        return {"_erreur": str(e)}, {}, []
+        ligne["Remarque"] = f"erreur de lecture : {e}"
+        return {"_erreur": str(e)}, {}, [], ligne
+
+
+TYPES_LIBELLES = {"hs_detacher": "retiré de sa société", "hs_parti": "rattaché à sa nouvelle société"}
 
 
 async def _journaliser(page: str, journal: dict):
@@ -254,17 +293,27 @@ async def _faire_apercu():
         socs = await EX._donnees()
         journaux = {s["page"]: VALID._json(s.get("hubspot_envoye"), {}) for s in socs}
         ops, deja = operations(EX._tables(socs), journaux)
-        ETAT["phase"] = "aperçu : lecture des fiches HubSpot"
-        detail = []
+        ETAT.update(phase="aperçu : lecture des fiches HubSpot", total=len(ops))
+        detail, lignes, cache = [], [], {}
         async with httpx.AsyncClient(timeout=30) as c:
-            for op in ops[:ESSAI]:
-                avant, apres, notes = await _avant_apres(c, op)
-                detail.append({"libelle": op["libelle"], "type": op["type"], "avant": avant, "apres": apres, "notes": notes})
+            for i, op in enumerate(ops):                  # tous les contacts (CSV), le détail pour les ESSAI premiers
+                avant, apres, notes, ligne = await _avant_apres(c, op, i < ESSAI, cache)
+                lignes.append(ligne)
+                if i < ESSAI:
+                    detail.append({"libelle": op["libelle"], "type": op["type"], "avant": avant, "apres": apres, "notes": notes})
+                ETAT["fait"] = i + 1
         par_type = {}
         for o in ops:
             par_type[o["type"]] = par_type.get(o["type"], 0) + 1
-        vue = {"operations": len(ops), "par_type": par_type, "deja_envoyees": deja, "essai": ESSAI, "detail": detail}
-        ETAT.update(apercu={"ops": ops, "journaux": journaux, "vue": vue}, apercu_le=time.time(), phase="aperçu prêt")
+        bilan = {}
+        for l in lignes:
+            if l["Opération"] == TYPES_LIBELLES["hs_parti"]:
+                k = "à créer" if l["Trouvée / à créer"] == "à créer" else ("trouvée" if l["Record ID société"] else "illisible")
+                bilan[k] = bilan.get(k, 0) + 1
+        absents = sum(1 for l in lignes if not l["Record ID contact"])
+        vue = {"operations": len(ops), "par_type": par_type, "deja_envoyees": deja, "essai": ESSAI, "detail": detail,
+               "societes": bilan, "absents": absents}
+        ETAT.update(apercu={"ops": ops, "journaux": journaux, "vue": vue, "lignes": lignes}, apercu_le=time.time(), phase="aperçu prêt")
     except Exception as e:
         ETAT.update(phase="erreur", erreurs=[f"aperçu impossible : {type(e).__name__} : {e}"])
     finally:
@@ -316,3 +365,23 @@ async def etat(req: Request):
     frais = ETAT.get("apercu") and time.time() - ETAT["apercu_le"] < 3600
     return {k: ETAT[k] for k in ("actif", "phase", "fait", "total", "erreurs", "fin")} | {
         "journal": ETAT["journal"][-40:], "essai_fait": ETAT["essai_fait"], "apercu": ETAT["apercu"]["vue"] if frais else None}
+
+
+@router.get("/v3/validation/api/hubspot/apercu.csv")
+async def apercu_csv(req: Request):
+    """L'aperçu complet (tous les contacts, pas seulement les 50 premiers), pour vérification avant l'envoi."""
+    if (x := VALID._refus(req, "admin")):
+        return x
+    p = ETAT.get("apercu")
+    if not p or time.time() - ETAT["apercu_le"] > 3600:
+        return JSONResponse({"erreur": "préparez d'abord l'aperçu"}, 409)
+    import csv, io
+    from fastapi.responses import Response
+    f = io.StringIO()
+    lignes = p["lignes"]
+    w = csv.DictWriter(f, fieldnames=list(lignes[0]) if lignes else ["Contact"], delimiter=";")
+    w.writeheader()
+    w.writerows(lignes)
+    nom = f"apercu-partis-hubspot-{datetime.now().strftime('%Y-%m-%d-%Hh%M')}.csv"
+    return Response("\ufeff" + f.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{nom}"'})
