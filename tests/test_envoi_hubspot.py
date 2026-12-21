@@ -191,3 +191,52 @@ def test_email_de_l_ancienne_societe_jamais_retenu(monkeypatch):
         async with httpx.AsyncClient() as c:
             return await H.societe_du_parti(c, op, creer=False)
     assert asyncio.run(go())[:2] == ("", "à créer")
+
+
+def test_nom_normalise_strict():
+    assert H.nom_normalise("Zadig&Voltaire") == H.nom_normalise("Zadig & Voltaire")
+    assert H.nom_normalise("186 | AVOCATS") == H.nom_normalise("186 Avocats")
+    assert H.nom_normalise("Réseau Entreprendre") == H.nom_normalise("reseau-entreprendre")
+    assert H.nom_normalise("ACOR") != H.nom_normalise("ALCOR") and H.nom_normalise("ODI") != H.nom_normalise("CDI")
+
+
+def test_correspondance_imposee_sans_recherche(monkeypatch):
+    appels = _serveur_domaines(monkeypatch, {"neo.fr": ("22", "NEO SAS")})
+    monkeypatch.setattr(H, "correspondances", lambda: {"77": ("475918309588", "Jeantet")})
+    ops, _ = _ops()
+    assert ops[0]["org_hs_id"] == "475918309588"
+    async def go():
+        async with httpx.AsyncClient() as c:
+            return await H.societe_du_parti(c, ops[0])
+    assert asyncio.run(go()) == ("475918309588", "correspondance vérifiée", "Jeantet", "")
+    assert not any("companies" in b for _, b, _ in appels)                          # ni recherche ni création
+
+
+def test_parti_ecarte_jamais_envoye(monkeypatch):
+    monkeypatch.setattr(H, "ecartes", lambda: {"77"})
+    ops, _ = _ops()
+    assert ops == []                                                           # ni rattachement ni retrait
+
+
+def test_recherche_par_nom_stricte(monkeypatch):
+    def rep(req):
+        corps = json.loads(req.content)
+        if corps.get("filterGroups"):
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(200, json={"results": [{"id": "1", "properties": {"name": "ALCOR"}},
+                                                     {"id": "2", "properties": {"name": "Acor."}}]})
+    vrai = httpx.AsyncClient
+    monkeypatch.setattr(v3, "HUBSPOT_TOKEN", "jeton"); monkeypatch.setattr(H, "PAUSE", 0)
+    op = {"org_nom": "ACOR", "org_domaine": "", "nouvel_email": "", "ancien_email": ""}
+    async def go():
+        async with vrai(transport=httpx.MockTransport(rep)) as c:
+            return await H.societe_du_parti(c, op, creer=False)
+    assert asyncio.run(go())[:2] == ("2", "trouvée par nom")
+    op["org_nom"] = "ODI"
+    assert asyncio.run(go())[:2] == ("", "à créer")
+
+
+def test_fichiers_du_depot():
+    c = H.correspondances()
+    assert len(c) == 96 and c["83993"] == ("475918309588", "Jeantet")
+    assert H.ecartes() == {"78689", "64032", "69888", "84817", "19394", "91836", "91858"}

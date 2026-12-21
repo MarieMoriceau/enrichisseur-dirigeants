@@ -14,7 +14,7 @@ Même déroulé que l'envoi Pipedrive : aperçu, 50 premières, puis le reste. S
 Notion « HubSpot envoyé » : rien n'est renvoyé à l'identique.
 Jeton : variable Render HUBSPOT_TOKEN (app privée, droits lecture/écriture contacts et sociétés).
 """
-import asyncio, json, re, time
+import asyncio, json, os, re, time
 from datetime import datetime, timezone
 
 import httpx
@@ -33,6 +33,29 @@ PAUSE = 0.15                      # app privée HubSpot : 100 appels / 10 s
 PROP_ID_PD = "id_pipedrive_loc__a_garder"
 ETAT = {"essai_fait": False, "actif": False, "phase": "", "fait": 0, "total": 0, "erreurs": [], "journal": [], "fin": "", "apercu": None, "apercu_le": 0.0}
 TYPES = ("hs_detacher", "hs_parti")
+DOSSIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+
+
+def _lire_csv(nom: str) -> list:
+    import csv
+    try:
+        with open(os.path.join(DOSSIER, nom), encoding="utf-8-sig") as f:
+            return list(csv.DictReader(f))
+    except FileNotFoundError:
+        return []
+
+
+def correspondances() -> dict:
+    """ID Pipedrive du contact → (Record ID société HubSpot, nom HubSpot). Vérifiées par Marie (21/12) : rattachement direct,
+    sans recherche ni création. Fichier data/correspondances_partis_hubspot.csv (on y ajoute des lignes au besoin)."""
+    return {r["ID Pipedrive contact"].strip(): (r["Record ID société HubSpot"].strip(), (r.get("Nom dans HubSpot") or "").strip())
+            for r in _lire_csv("correspondances_partis_hubspot.csv") if r.get("Record ID société HubSpot", "").strip()}
+
+
+def ecartes() -> set:
+    """Partis remis « à valider » par Marie (data/partis_ecartes.csv, 21/12) : rien n'est envoyé pour eux dans HubSpot,
+    ni rattachement ni retrait de l'ancienne société."""
+    return {r["ID Pipedrive contact"].strip() for r in _lire_csv("partis_ecartes.csv") if r.get("ID Pipedrive contact")}
 
 
 def _jeton() -> str:
@@ -58,23 +81,25 @@ def operations(t: dict, journaux: dict) -> tuple:
             return
         ops.append({"page": page, "cle": cle, "sig": sig, "type": type_, "libelle": libelle, **donnees})
 
+    imposees, exclus = correspondances(), ecartes()
     retrouves = {str(l.get("ID personne Pipedrive") or "") for l in t["partis"] if l.get("Nouvelle société")}
     for l in t["crm"]:
         pid = str(l.get("ID personne Pipedrive") or "")
-        if l.get("Décision") == "marquer parti" and pid and pid not in retrouves:     # retrouvé : rattaché plus bas
+        if l.get("Décision") == "marquer parti" and pid and pid not in retrouves and pid not in exclus:   # retrouvé : plus bas
             ajouter(l["_page"], f"c:{pid}", "hs_detacher", f"{l['_nom_complet']} · parti de {l['Société']}",
                     personne_id=pid, emails=[e for e in [l.get("Email")] if e], ancienne_societe=l.get("Société", ""))
     for l in t["partis"]:
         pid = str(l.get("ID personne Pipedrive") or "")
-        if not (pid and l.get("Nouvelle société")):
+        if not (pid and l.get("Nouvelle société")) or pid in exclus:
             continue
+        hs_id, hs_nom = imposees.get(pid, ("", ""))
         ancien = l.get("Email actuel (clé HubSpot)") or ""
         ajouter(l["_page"], f"d:{pid}", "hs_parti", f"{l['_nom_complet']} → {l['Nouvelle société']}", personne_id=pid,
                 emails=[e for e in [ancien, l.get("Nouvel e-mail")] if e], ancien_email=ancien,
                 nouvel_email=l.get("Nouvel e-mail") or "", poste=l.get("Job Title") or "", linkedin=l.get("LinkedIn URL") or "",
                 ancienne_societe=l.get("Ancienne société", ""), org_nom=l["Nouvelle société"],
                 org_domaine=_domaine(l.get("Company Domain Name", "")), org_linkedin=l.get("_linkedin_societe", ""),
-                org_adresse=l.get("_adresse", ""))
+                org_adresse=l.get("_adresse", ""), org_hs_id=hs_id, org_hs_nom=hs_nom)
     return ops, deja
 
 
@@ -160,12 +185,22 @@ def nom_colle(nouveau: str, nom_hs: str, domaine: str = "") -> bool:
     return any(m in racine for m in mots if len(m) >= 3)
 
 
+def nom_normalise(n: str) -> str:
+    """Nom comparé strictement (21/12, Marie) : sans casse, accents, ponctuation (& | . -) ni espaces.
+    « Zadig&Voltaire » = « Zadig & Voltaire », mais ACOR ≠ ALCOR et ODI ≠ CDI : aucun rapprochement approximatif."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", (n or "").lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", n)
+
+
 async def societe_du_parti(c, op: dict, creer: bool = True) -> tuple:
     """(id, comment trouvée, nom HubSpot, domaine HubSpot). Ordre (21/12, demande de Marie) : domaine de la nouvelle
     société, domaine du nouvel e-mail, domaine de l'ancien e-mail, puis nom ; créée sinon (si creer).
     Par un e-mail, la fiche n'est retenue que si son nom colle avec la nouvelle société (`nom_colle`) : simulé sur les
     330 partis du 21/12, le domaine de l'e-mail désignait souvent l'ancienne société (Lexcase, Akeance, Randstad…).
     Plusieurs fiches sur un domaine : celle dont le nom colle, sinon la première."""
+    if op.get("org_hs_id"):                              # correspondance vérifiée par Marie : ni recherche ni création
+        return op["org_hs_id"], "correspondance vérifiée", op.get("org_hs_nom") or "", ""
     essais = [(op.get("org_domaine"), "domaine")]
     for cle, quoi in (("nouvel_email", "domaine du nouvel e-mail"), ("ancien_email", "domaine de l'ancien e-mail")):
         essais.append((domaine_email(op.get(cle)), quoi))
@@ -183,13 +218,20 @@ async def societe_du_parti(c, op: dict, creer: bool = True) -> tuple:
             p = x.get("properties") or {}
             plus = f", {len(fiches)} fiches sur ce domaine" if len(fiches) > 1 else ""
             return str(x["id"]), f"trouvée par {quoi}{plus}", p.get("name") or "", p.get("domain") or dom
-    import v3
-    d = await _req(c, "POST", "/crm/v3/objects/companies/search",
-                   json={"query": op["org_nom"], "properties": ["name", "domain"], "limit": 10})
-    for x in d.get("results") or []:
-        p = x.get("properties") or {}
-        if v3.meme_societe_crm(op["org_nom"], p.get("name") or ""):
-            return str(x["id"]), "trouvée par nom", p.get("name") or "", p.get("domain") or ""
+    cible = nom_normalise(op["org_nom"])
+    if cible:
+        requetes = [op["org_nom"]] + sorted(_mots(op["org_nom"]) | {m for m in re.split(r"\W+", op["org_nom"]) if len(m) >= 2}, key=len, reverse=True)[:1]
+        vus_req = set()
+        for q in requetes:
+            if q.lower() in vus_req:
+                continue
+            vus_req.add(q.lower())
+            d = await _req(c, "POST", "/crm/v3/objects/companies/search", json={"query": q, "properties": ["name", "domain"], "limit": 100})
+            egales = [x for x in d.get("results") or [] if nom_normalise((x.get("properties") or {}).get("name")) == cible]
+            if egales:
+                p = egales[0].get("properties") or {}
+                plus = f", {len(egales)} fiches de ce nom" if len(egales) > 1 else ""
+                return str(egales[0]["id"]), f"trouvée par nom{plus}", p.get("name") or "", p.get("domain") or ""
     if not creer:
         return "", "à créer", "", op.get("org_domaine") or ""
     from v3 import decouper_adresse
@@ -264,7 +306,7 @@ async def _avant_apres(c, op: dict, detail: bool, cache: dict) -> tuple:
             ligne["Trouvée / à créer"] = "sans objet (retiré de ses sociétés)"
             return avant, {"Sociétés associées": "(aucune)"}, [], ligne
         cle = (op.get("org_domaine"), domaine_email(op.get("nouvel_email")), domaine_email(op.get("ancien_email")),
-               op["org_nom"], op.get("ancienne_societe"))
+               op["org_nom"], op.get("ancienne_societe"), op.get("org_hs_id"))
         if cle not in cache:
             cache[cle] = await societe_du_parti(c, op, creer=False)
         sid, comment, nom_hs, dom = cache[cle]
