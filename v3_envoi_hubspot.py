@@ -138,11 +138,34 @@ def domaine_email(e: str) -> str:
     return "" if not d or d in WEBMAILS else d
 
 
+MOTS_VIDES = {"sas", "sa", "sarl", "sasu", "selarl", "selas", "aarpi", "groupe", "group", "cabinet", "avocat", "avocats", "associes",
+              "associe", "partners", "partner", "conseil", "conseils", "consulting", "france", "the", "and", "les", "des", "société",
+              "societe", "law", "firm", "legal", "international", "holding", "services", "service", "gestion", "capital", "management",
+              "company", "corporate", "finance", "financial", "investissement", "investissements", "paris", "agence", "studio"}
+
+
+def _mots(t: str) -> set:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (t or "").lower()).encode("ascii", "ignore").decode()
+    return {m for m in re.split(r"[^a-z0-9]+", t) if (len(m) >= 3 or m.isdigit()) and m not in MOTS_VIDES}
+
+
+def nom_colle(nouveau: str, nom_hs: str, domaine: str = "") -> bool:
+    """La fiche HubSpot trouvée par le domaine d'un e-mail est-elle bien la nouvelle société ?
+    Un mot significatif commun entre les noms, ou un mot du nouveau nom dans le domaine (« MAD » / madnetwork.fr)."""
+    mots = _mots(nouveau)
+    if mots & _mots(nom_hs):
+        return True
+    racine = re.sub(r"[^a-z0-9]", "", (domaine or "").rsplit(".", 1)[0].lower())
+    return any(m in racine for m in mots if len(m) >= 3)
+
+
 async def societe_du_parti(c, op: dict, creer: bool = True) -> tuple:
     """(id, comment trouvée, nom HubSpot, domaine HubSpot). Ordre (21/12, demande de Marie) : domaine de la nouvelle
     société, domaine du nouvel e-mail, domaine de l'ancien e-mail, puis nom ; créée sinon (si creer).
-    Par l'ancien e-mail, la société trouvée est écartée si c'est l'ancienne société (même nom)."""
-    import v3
+    Par un e-mail, la fiche n'est retenue que si son nom colle avec la nouvelle société (`nom_colle`) : simulé sur les
+    330 partis du 21/12, le domaine de l'e-mail désignait souvent l'ancienne société (Lexcase, Akeance, Randstad…).
+    Plusieurs fiches sur un domaine : celle dont le nom colle, sinon la première."""
     essais = [(op.get("org_domaine"), "domaine")]
     for cle, quoi in (("nouvel_email", "domaine du nouvel e-mail"), ("ancien_email", "domaine de l'ancien e-mail")):
         essais.append((domaine_email(op.get(cle)), quoi))
@@ -151,11 +174,16 @@ async def societe_du_parti(c, op: dict, creer: bool = True) -> tuple:
         if not dom or dom in vus:
             continue
         vus.add(dom)
-        for x in await _chercher(c, "companies", [{"propertyName": "domain", "operator": "EQ", "value": dom}], ["name", "domain"]):
+        fiches = await _chercher(c, "companies", [{"propertyName": "domain", "operator": "EQ", "value": dom}], ["name", "domain"])
+        bonnes = [x for x in fiches if nom_colle(op["org_nom"], (x.get("properties") or {}).get("name") or "", dom)]
+        if quoi != "domaine":
+            fiches = bonnes                              # par un e-mail : seulement si le nom colle
+        if fiches:
+            x = (bonnes or fiches)[0]
             p = x.get("properties") or {}
-            if quoi.endswith("ancien e-mail") and op.get("ancienne_societe") and v3.meme_societe_crm(op["ancienne_societe"], p.get("name") or ""):
-                continue                                 # c'est l'ancienne société : on ne l'y rattache pas
-            return str(x["id"]), f"trouvée par {quoi}", p.get("name") or "", p.get("domain") or dom
+            plus = f", {len(fiches)} fiches sur ce domaine" if len(fiches) > 1 else ""
+            return str(x["id"]), f"trouvée par {quoi}{plus}", p.get("name") or "", p.get("domain") or dom
+    import v3
     d = await _req(c, "POST", "/crm/v3/objects/companies/search",
                    json={"query": op["org_nom"], "properties": ["name", "domain"], "limit": 10})
     for x in d.get("results") or []:
@@ -241,6 +269,8 @@ async def _avant_apres(c, op: dict, detail: bool, cache: dict) -> tuple:
             cache[cle] = await societe_du_parti(c, op, creer=False)
         sid, comment, nom_hs, dom = cache[cle]
         ligne.update({"Société HubSpot": nom_hs, "Trouvée / à créer": comment, "Record ID société": sid, "Domaine": dom})
+        if op.get("ancienne_societe") and nom_colle(op["org_nom"], op["ancienne_societe"]):
+            ligne["Remarque"] = "nouvelle société proche de l'ancienne : vraiment parti ?"
         lib = f"{nom_hs} ({comment}, {sid})" if sid else f"{op['org_nom']} (à créer)"
         apres = {"E-mail": op.get("nouvel_email") or p.get("email") or "", "Poste": op.get("poste") or p.get("jobtitle") or "",
                  "Sociétés associées": lib}

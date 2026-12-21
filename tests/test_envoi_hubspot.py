@@ -174,3 +174,20 @@ def test_apercu_complet_et_csv(monkeypatch):
     r = TestClient(app).get("/v3/validation/api/hubspot/apercu.csv")
     lignes = r.content.decode("utf-8-sig").splitlines()
     assert r.status_code == 200 and len(lignes) == 61 and "Record ID société" in lignes[0] and ";22;neo.fr;" in lignes[1]
+
+
+def test_nom_colle():
+    assert H.nom_colle("1889 Experience", "1889") and H.nom_colle("MAD", "Mad Network", "madnetwork.fr")
+    assert H.nom_colle("TikTok", "Tik tok", "tiktok.com")
+    assert not H.nom_colle("BOUBEKEUR AVOCATS", "Lexcase Societe d'avocats", "lexcase.com")
+    assert not H.nom_colle("Mission Era - Expérience immersive mobile", "Akeance Consulting", "akeance.com")
+
+
+def test_email_de_l_ancienne_societe_jamais_retenu(monkeypatch):
+    _serveur_domaines(monkeypatch, {"lexcase.com": ("7", "Lexcase Societe d'avocats")})
+    op = _op_1889()
+    op.update(org_nom="BOUBEKEUR AVOCATS", nouvel_email="x@lexcase.com", ancien_email="x@lexcase.com", ancienne_societe="Lexcase")
+    async def go():
+        async with httpx.AsyncClient() as c:
+            return await H.societe_du_parti(c, op, creer=False)
+    assert asyncio.run(go())[:2] == ("", "à créer")
