@@ -177,6 +177,7 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <button class="btn primary" id="ehApercu" type="button">Préparer l'aperçu</button>
     <button class="btn ghost" id="ehEssai" type="button" hidden>Envoyer les 50 premiers</button>
     <button class="btn ghost" id="ehTout" type="button" hidden>Envoyer tout le reste</button>
+    <a class="btn ghost" id="ehCsv" href="/v3/validation/api/hubspot/apercu.csv" hidden>Télécharger l'aperçu complet (CSV)</a>
     <span class="msg" id="ehMsg"></span>
   </div>
   <div id="ehVue"></div>
@@ -1220,12 +1221,15 @@ function ehDessiner(v) {
   $("#ehVue").innerHTML = !v ? "" : `
     <p class="note"><b>${v.operations}</b> contact(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_HS[k] || k}`).join(", ") || "aucun"}.
       ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyé(s) à l'identique, laissés de côté.` : ""}</p>
+    ${v.societes ? `<p class="note">Nouvelles sociétés : <b>${v.societes["trouvée"] || 0}</b> trouvée(s) dans HubSpot, <b>${v.societes["à créer"] || 0}</b> à créer${v.societes.illisible ? `, ${v.societes.illisible} illisible(s)` : ""}.
+      ${v.absents ? `<b>${v.absents}</b> contact(s) absent(s) de HubSpot (seront en erreur).` : ""} Le CSV donne le détail de tous les contacts.</p>` : ""}
     ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premiers : ce qui change dans HubSpot</summary>
     <div class="tab-wrap"><table><thead><tr><th>Contact</th><th>Aujourd'hui dans HubSpot</th><th>Après l'envoi</th></tr></thead><tbody>
     ${v.detail.map(d => `<tr><td><b>${esc(d.libelle)}</b><br><small>${esc(TYPES_HS[d.type] || d.type)}</small>${d.notes.length ? `<br><small class="err">${esc(d.notes.join(" ; "))}</small>` : ""}</td>
       <td><small>${liste(d.avant)}</small></td><td><small>${liste(d.apres)}</small></td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
   $("#ehEssai").hidden = !v || !v.operations || ehEssaiFait;
   $("#ehTout").hidden = !v || !v.operations || !ehEssaiFait;
+  $("#ehCsv").hidden = !v || !v.operations;
 }
 async function ehSuivre() {
   let e; try { e = await api("/v3/validation/api/hubspot/etat"); } catch (er) { return; }
