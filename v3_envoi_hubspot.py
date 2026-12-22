@@ -5,8 +5,8 @@ Quatre sortes d'opérations :
   · hs_contact  : contact validé → créé, ou mis à jour et rattaché à sa société ;
   · hs_detacher : contact marqué « parti » → ses associations aux sociétés sont retirées (18/12) ;
   · hs_parti    : parti retrouvé et validé → nouvelle société, poste, profil LinkedIn, nouvel e-mail en principal (18/12).
-Suppressions : l'outil ne supprime rien dans HubSpot. Il met « A supprimer » = Oui sur la fiche (lot « suppressions »,
-confirmé à part) ; la suppression se fait dans HubSpot à partir de cette propriété.
+Suppressions (sociétés « à supprimer de la base », contacts « à supprimer ») : faites par l'outil après une confirmation à part
+(décision de Marie, 22/12). Elles vont dans la corbeille HubSpot. Une société qui a une transaction n'est jamais supprimée.
 
 Reconnaître une fiche existante, avant toute création :
   société : Record ID, identifiant de l'ancien CRM (« à garder »), SIREN, domaine, puis nom strict ;
@@ -252,7 +252,7 @@ async def _ecrire_contact(c, contact: dict, props: dict, email: str) -> str:
 
 
 async def executer(op: dict, c: httpx.AsyncClient, journal: dict = None) -> str:
-    if op["type"] in ("hs_soc", "hs_contact", "hs_marquer"):
+    if op["type"] in ("hs_soc", "hs_contact", "hs_supprimer"):
         return await FICHES[op["type"]](c, op, journal if journal is not None else {})
     contact = await trouver_contact(c, op)
     if not contact:
@@ -321,7 +321,7 @@ def props_contact(l: dict, nom: bool = True) -> dict:
 
 
 def operations_fiches(t: dict, journaux: dict, anciens: dict) -> tuple:
-    """(opérations, à marquer « A supprimer », déjà envoyées, contacts en attente de leur société). Groupées par société :
+    """(opérations, suppressions, déjà envoyées, contacts en attente de leur société). Groupées par société :
     la société d'abord, puis ses contacts. `anciens` : identifiants créés par les envois faits dans l'ancien CRM."""
     par_page, suppr, deja, attente = {}, [], 0, 0
 
@@ -372,13 +372,13 @@ def operations_fiches(t: dict, journaux: dict, anciens: dict) -> tuple:
         if pid and dec == "garder" and (p := props_contact(l, nom=False)):
             contact(l, f"g:{pid}", l["Société"], pid, "garder", p, f"{l['_nom_complet']} · {l['Société']} (corrigé)", False)
         elif pid and dec == "à supprimer":
-            ajouter(suppr, l["_page"], f"s:{pid}", "hs_marquer", f"{l['_nom_complet']} ({l['Société']})", objet="contacts", ident=pid)
+            ajouter(suppr, l["_page"], f"s:{pid}", "hs_supprimer", f"{l['_nom_complet']} ({l['Société']})", objet="contacts", ident=pid)
     vues = set()
     for l in t["suppr"]:
         i = str(l.get("ID CRM") or "")
         if i and i not in vues:                          # une même fiche peut figurer deux fois
             vues.add(i)
-            ajouter(suppr, l["_page"], "suppr", "hs_marquer", l["Société"], objet="companies", ident=i,
+            ajouter(suppr, l["_page"], "suppr", "hs_supprimer", l["Société"], objet="companies", ident=i,
                     societe={"siren": l.get("SIREN") or "", "domaine": _domaine(l.get("Domaine", "")), "nom": l["Société"]})
     return [o for ops in par_page.values() for o in ops], suppr, deja, attente
 
@@ -559,22 +559,28 @@ async def etudier(c, ops: list, journaux: dict, avance=lambda n: None) -> tuple:
     return a_faire, conflits, a_jour
 
 
-async def etudier_suppressions(c, ops: list) -> list:
-    """Fiches encore dans HubSpot et pas encore marquées « A supprimer »."""
-    photo, out = Photo(), []
-    socs = [o for o in ops if o["objet"] == "companies"]
+async def etudier_suppressions(c, ops: list, gardees: set) -> tuple:
+    """(fiches encore dans HubSpot à supprimer, mises de côté). Retrouvées par leur identifiant seulement, jamais par le SIREN :
+    pour un doublon écarté, le SIREN mènerait à la bonne fiche. Mises de côté : fiche validée par ailleurs dans l'outil,
+    ou société avec une transaction."""
+    photo, a_faire, cote = Photo(), [], []
     for objet, props in (("companies", HS.PROPS_SOCIETE), ("contacts", PROPS_CONTACT)):
         ids = {o["ident"] for o in ops if o["objet"] == objet}
         photo.ajouter(objet, await HS.lire_lot(c, objet, [i for i in ids if HS.est_hubspot(i)], props))
         photo.ajouter(objet, await HS.chercher_valeurs(c, objet, PROP_ID_PD, {i for i in ids if not HS.est_hubspot(i)}, props))
-    photo.ajouter("companies", await HS.chercher_valeurs(c, "companies", "siren", {o["societe"]["siren"].lstrip("0") for o in socs}, HS.PROPS_SOCIETE))
     for o in ops:
         f = photo.par_id(o["objet"], o["ident"])
-        if not f and o["objet"] == "companies":
-            f = next((x for x in photo.par("companies", "siren", o["societe"]["siren"]) if _meme_nom_societe(o["societe"]["nom"], x)), {})
-        if f and HS.props(f).get("a_supprimer") != "Oui":
-            out.append(o | {"cible": str(f["id"])})
-    return out
+        if not f:
+            continue                                     # déjà supprimée, ou jamais migrée
+        o = o | {"cible": str(f["id"])}
+        n = int(HS.entier(HS.props(f).get("num_associated_deals")) or 0) if o["objet"] == "companies" else 0
+        if o["cible"] in gardees:
+            cote.append(o | {"conflit": "à supprimer, mais la même fiche HubSpot est validée ailleurs dans l'outil : non supprimée"})
+        elif n:
+            cote.append(o | {"conflit": f"à supprimer, mais {n} transaction(s) dans HubSpot : non supprimée"})
+        else:
+            a_faire.append(o)
+    return a_faire, cote
 
 
 def sorte(op: dict) -> str:
@@ -592,13 +598,13 @@ def _avant_apres_fiche(op: dict) -> tuple:
         apres["Société associée"] = op["societe"]["nom"] + (" (en plus des autres)" if op.get("mode") == "ajouter" else "")
     if op.get("retirer"):
         apres["Sociétés retirées"] = str(len(op["retirer"]))
-    contact = op["type"] == "hs_contact"
-    comment = f"trouvé{'' if contact else 'e'} {op['comment']}" if op.get("cible") else "" if op.get("conflit") else "à créer"
-    ligne = {"Contact": op.get("nom_complet", "") if contact else "", "Opération": TYPES_LIBELLES[op["type"]], "ID CRM": op.get("personne_id", ""),
+    contact, soc = op["type"] == "hs_contact" or op.get("objet") == "contacts", op.get("societe") or {}
+    comment = f"trouvé{'' if contact else 'e'} {op.get('comment', 'par son identifiant')}" if op.get("cible") else "" if op.get("conflit") else "à créer"
+    ligne = {"Contact": op.get("nom_complet") or op["libelle"] if contact else "", "Opération": TYPES_LIBELLES[op["type"]], "ID CRM": op.get("personne_id", ""),
              "Record ID contact": op.get("cible", "") if contact else "", "E-mail HubSpot actuel": p.get("email", "") if contact else "",
-             "Nouvel e-mail": change.get("email", ""), "Ancienne société": "", "Nouvelle société": op["societe"]["nom"],
+             "Nouvel e-mail": change.get("email", ""), "Ancienne société": "", "Nouvelle société": soc.get("nom", ""),
              "Société HubSpot": "" if contact else p.get("name", ""), "Trouvée / à créer": comment, "Record ID société": op.get("sid", ""),
-             "Domaine": op["societe"]["domaine"], "Changements": " ; ".join(f"{k} : {avant.get(k, '')} → {v}" if avant else f"{k} : {v}" for k, v in apres.items()),
+             "Domaine": soc.get("domaine", ""), "Changements": " ; ".join(f"{k} : {avant.get(k, '')} → {v}" if avant else f"{k} : {v}" for k, v in apres.items()),
              "Remarque": op.get("conflit") or " ; ".join(op.get("notes") or [])}
     return avant, apres, list(op.get("notes") or []), ligne
 
@@ -641,12 +647,16 @@ async def _executer_contact(c, op: dict, journal: dict) -> str:
     return fait + note
 
 
-async def _executer_marque(c, op: dict, journal: dict) -> str:
-    await _req(c, "PATCH", f"/crm/v3/objects/{op['objet']}/{op['cible']}", json={"properties": {"a_supprimer": "Oui"}})
-    return f"« A supprimer » = Oui sur la fiche {op['cible']}"
+async def _executer_suppression(c, op: dict, journal: dict) -> str:
+    if op["objet"] == "companies":                       # relu juste avant : une transaction a pu être créée depuis l'aperçu
+        f = await _req(c, "GET", f"/crm/v3/objects/companies/{op['cible']}", ok_404=True, params={"properties": "num_associated_deals"})
+        if int(HS.entier(HS.props(f).get("num_associated_deals")) or 0):
+            raise RuntimeError("une transaction existe maintenant dans HubSpot : non supprimée")
+    await _req(c, "DELETE", f"/crm/v3/objects/{op['objet']}/{op['cible']}", ok_404=True)
+    return f"fiche {op['cible']} supprimée (corbeille HubSpot)"
 
 
-FICHES = {"hs_soc": _executer_societe, "hs_contact": _executer_contact, "hs_marquer": _executer_marque}
+FICHES = {"hs_soc": _executer_societe, "hs_contact": _executer_contact, "hs_supprimer": _executer_suppression}
 
 
 # ───────────────────────── aperçu, envoi ─────────────────────────
@@ -689,7 +699,7 @@ async def _avant_apres(c, op: dict, detail: bool, cache: dict) -> tuple:
         return {"_erreur": str(e)}, {}, [], ligne
 
 
-TYPES_LIBELLES = {"hs_soc": "société", "hs_contact": "contact", "hs_detacher": "retiré de sa société", "hs_parti": "rattaché à sa nouvelle société"}
+TYPES_LIBELLES = {"hs_supprimer": "suppression", "hs_soc": "société", "hs_contact": "contact", "hs_detacher": "retiré de sa société", "hs_parti": "rattaché à sa nouvelle société"}
 
 
 async def _journaliser(page: str, journal: dict):
@@ -748,7 +758,10 @@ async def _faire_apercu():
         async with httpx.AsyncClient(timeout=30) as c:
             ETAT.update(phase="aperçu : lecture des fiches HubSpot", total=len(brutes) + len(partis))
             fiches, conflits, a_jour = await etudier(c, brutes, journaux, lambda n: ETAT.update(fait=n))
-            suppr = await etudier_suppressions(c, suppr)
+            validees = {str((journaux.get(l["_page"]) or {}).get("org") or l.get("ID CRM") or "") for l in t["soc"]}
+            gardees = validees | {o.get(k) for o in brutes for k in ("sid", "cible")}
+            suppr, cote = await etudier_suppressions(c, suppr, gardees - {"", None})
+            conflits += cote
             ops = _melanger(fiches, partis)
             detail, lignes, cache = [], [], {}
             for i, op in enumerate(ops):                  # tous (CSV), le détail pour les ESSAI premières
@@ -797,7 +810,7 @@ async def apercu(req: Request):
 @router.post("/v3/validation/api/hubspot/envoyer")
 async def envoyer(req: Request):
     """{"lot": "essai"} (les ESSAI premières de l'aperçu), {"lot": "tout"} ou {"lot": "suppressions", "confirmer": true}
-    (met « A supprimer » = Oui, ne supprime rien). Aperçu de moins d'une heure exigé : on envoie ce qui a été montré."""
+    (corbeille HubSpot). Aperçu de moins d'une heure exigé : on envoie ce qui a été montré."""
     if (x := VALID._refus(req, "admin")):
         return x
     if ETAT["actif"]:

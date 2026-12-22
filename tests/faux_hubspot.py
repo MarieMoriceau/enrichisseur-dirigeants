@@ -78,6 +78,9 @@ class FauxHubspot:
                 return J({"id": str(self.suivant)}, 201)
             if i not in self.o[t]:
                 return J({"message": "absent"}, 404)
+            if m == "DELETE":
+                del self.o[t][i]
+                return httpx.Response(204)
             if m == "PATCH":
                 self.o[t][i] |= {k: str(v) for k, v in corps["properties"].items()}
             return J(self._f(t, i))

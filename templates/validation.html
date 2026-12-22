@@ -161,12 +161,12 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
   </div>
 </div>
 <div class="card export" id="envoiHs">
-  <div><b>Envoyer dans HubSpot</b> <span class="msg">écrit directement dans HubSpot tout ce qui est validé : sociétés, contacts, partis. On regarde d'abord l'aperçu (seulement ce qui change), puis on envoie les 50 premières opérations, puis le reste. L'outil ne supprime rien : les fiches à supprimer sont marquées « A supprimer » dans HubSpot, à part.</span></div>
+  <div><b>Envoyer dans HubSpot</b> <span class="msg">écrit directement dans HubSpot tout ce qui est validé : sociétés, contacts, partis. On regarde d'abord l'aperçu (seulement ce qui change), puis on envoie les 50 premières opérations, puis le reste. Les suppressions sont confirmées à part.</span></div>
   <div class="actions" style="margin-top:8px">
     <button class="btn primary" id="ehApercu" type="button">Préparer l'aperçu</button>
     <button class="btn ghost" id="ehEssai" type="button" hidden>Envoyer les 50 premières</button>
     <button class="btn ghost" id="ehTout" type="button" hidden>Envoyer tout le reste</button>
-    <button class="btn ghost" id="ehSuppr" type="button" hidden>Marquer « A supprimer »…</button>
+    <button class="btn ghost" id="ehSuppr" type="button" hidden>Supprimer…</button>
     <a class="btn ghost" id="ehCsv" href="/v3/validation/api/hubspot/apercu.csv" hidden>Télécharger l'aperçu complet (CSV)</a>
     <span class="msg" id="ehMsg"></span>
   </div>
@@ -617,7 +617,7 @@ function ecranSociete() {
     </div>
     <div class="ecart" id="panEcart" hidden>
       <h3>Écarter cette société</h3>
-      <p class="note">La société sera <b>à supprimer de la base</b> : listée dans l'onglet « À supprimer » de l'export, et marquée « A supprimer » dans HubSpot après votre confirmation. Pour un nom ou un SIREN faux, ne l'écartez pas : corrigez-le puis « Relancer cette société ».</p>
+      <p class="note">La société sera <b>à supprimer de la base</b> : listée dans l'onglet « À supprimer » de l'export, et supprimée de HubSpot après confirmation. Pour un nom ou un SIREN faux, ne l'écartez pas : corrigez-le puis « Relancer cette société ».</p>
       <div class="motifs">${MOTIFS.map(m => `<label><input type="checkbox" value="${esc(m)}" ${alertes.some(a => a[0] === m) || (info.motif_ecart || "").includes(m) ? "checked" : ""}> ${esc(m)}</label>`).join("")}</div>
       <input type="text" id="repreneur" value="${esc(info.repreneur || "")}" placeholder="Repreneur ou nouveau nom (ex. BDO Advisory, act legal France)" aria-label="Repreneur ou nouveau nom" ${(info.motif_ecart || "").includes(MOTIF_RACHAT) ? "" : "hidden"} style="margin-bottom:8px">
       <input type="text" id="motifLibre" placeholder="Autre précision (facultatif)" aria-label="Autre précision">
@@ -1145,7 +1145,7 @@ async function suivreExport() {
       + ((r.sautees || []).length ? ` Fiches illisibles, absentes du fichier : ${r.sautees.join(", ")}.` : "");
   }
 }
-// Envoi direct dans HubSpot (22/12) : aperçu (tâche de fond) → 50 premières → reste ; « A supprimer » confirmé à part
+// Envoi direct dans HubSpot (22/12) : aperçu (tâche de fond) → 50 premières → reste ; suppressions confirmées à part
 const TYPES_HS = {hs_soc_maj: "sociétés mises à jour", hs_soc_creer: "sociétés créées", hs_contact_maj: "contacts mis à jour",
   hs_contact_creer: "contacts créés", hs_detacher: "contacts partis retirés de leur société", hs_parti: "partis rattachés à leur nouvelle société"};
 let ehEssaiFait = false;
@@ -1157,7 +1157,7 @@ function ehDessiner(v) {
       ${v.a_jour ? `${v.a_jour} fiche(s) déjà à jour dans HubSpot, laissées de côté.` : ""}
       ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyée(s) à l'identique.` : ""}
       ${v.attente ? `<br>${v.attente} contact(s) en attente : leur société n'est pas encore validée.` : ""}
-      ${v.suppressions.length ? `<br><b>${v.suppressions.length} fiche(s)</b> à marquer « A supprimer », à confirmer à part.` : ""}</p>
+      ${v.suppressions.length ? `<br><b>${v.suppressions.length} fiche(s)</b> à supprimer, à confirmer à part.` : ""}</p>
     ${v.conflits.length ? `<details><summary><b>${v.conflits.length} opération(s) mises de côté</b>, à vérifier : elles ne partiront pas</summary>
       <ul>${v.conflits.slice(0, 100).map(x => `<li>${esc(x.libelle)} <small class="err">${esc(x.remarque)}</small></li>`).join("")}</ul>${v.conflits.length > 100 ? "<p class=\"msg\">La suite est dans le CSV.</p>" : ""}</details>` : ""}
     ${v.par_type.hs_parti || v.absents ? `<p class="note">Partis : nouvelles sociétés, <b>${v.societes["trouvée"] || 0}</b> trouvée(s) dans HubSpot, <b>${v.societes["à créer"] || 0}</b> à créer${v.societes.illisible ? `, ${v.societes.illisible} illisible(s)` : ""}.
@@ -1172,7 +1172,7 @@ function ehDessiner(v) {
   $("#ehSuppr").hidden = !v || !v.suppressions.length;
   $("#ehSuppr").onclick = () => {
     const l = v.suppressions.map(x => "  " + x.libelle);
-    if (confirm(`Marquer « A supprimer » = Oui dans HubSpot ces ${l.length} fiches ?\n${l.slice(0, 30).join("\n")}${l.length > 30 ? `\n  … et ${l.length - 30} autres` : ""}\n\nRien n'est supprimé : vous le ferez dans HubSpot en filtrant sur cette propriété.`))
+    if (confirm(`Supprimer dans HubSpot ces ${l.length} fiches ?\n${l.slice(0, 30).join("\n")}${l.length > 30 ? `\n  … et ${l.length - 30} autres` : ""}\n\nElles vont dans la corbeille HubSpot (récupérables 90 jours).`))
       lancerEnvoiHs({lot: "suppressions", confirmer: true});
   };
 }

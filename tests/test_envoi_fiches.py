@@ -123,15 +123,38 @@ def test_meme_societe_deux_fois_dans_la_memoire(monkeypatch):
     assert v["par_type"]["hs_soc_creer"] == 1 and "autre fiche" in v["conflits"][0]["remarque"]
 
 
-def test_marquer_a_supprimer(monkeypatch):
-    hs, _ = _monter(monkeypatch)
+def test_suppression_apres_confirmation(monkeypatch):
+    socs = F.socs()
+    socs[0]["partis"], socs[0]["decisions"] = "{}", [{"type": "crm", "id": 77, "action": "à supprimer", "nom_complet": "Paul Durand"}]
+    hs, _ = _monter(monkeypatch, socs)
     monkeypatch.setattr(H.VALID, "_refus", lambda req, r: None)
     p = _apercu()
     app = FastAPI(); app.include_router(H.router)
     r = TestClient(app).post("/v3/validation/api/hubspot/envoyer", json={"lot": "suppressions"})
-    assert r.status_code == 400 and hs.ecritures() == []
+    assert r.status_code == 400 and hs.ecritures() == []                           # sans confirmation : rien
     _envoyer(p, "suppr")
-    assert hs.o["companies"][NEUF]["a_supprimer"] == "Oui" and _apercu()["vue"]["suppressions"] == []
+    assert not H.ETAT["erreurs"] and NEUF not in hs.o["companies"] and PAUL not in hs.o["contacts"]
+    assert {BOT, "475000000002"} == set(hs.o["companies"]) and _apercu()["vue"]["suppressions"] == []
+
+
+def test_societe_avec_transaction_jamais_supprimee(monkeypatch):
+    hs, _ = _monter(monkeypatch)
+    p = _apercu()
+    hs.o["companies"][NEUF]["num_associated_deals"] = "2"                          # créée entre l'aperçu et la confirmation
+    _envoyer(p, "suppr")
+    assert NEUF in hs.o["companies"] and "transaction" in H.ETAT["erreurs"][0]
+    v = _apercu()["vue"]
+    assert v["suppressions"] == [] and any(x["libelle"] == "Wojo" and "2 transaction" in x["remarque"] for x in v["conflits"])
+
+
+def test_doublon_ecarte_ne_supprime_pas_la_bonne_fiche(monkeypatch):
+    socs = F.socs()
+    socs[2]["data"]["id"], socs[2]["siren"] = "4101", "123456789"                  # écartée comme doublon de Botify, validée ailleurs
+    hs, _ = _monter(monkeypatch, socs)
+    v = _apercu()["vue"]
+    assert v["suppressions"] == [] and any("validée ailleurs" in x["remarque"] for x in v["conflits"])
+    socs[2]["data"]["id"] = "9999"                                                 # doublon déjà parti de HubSpot : le SIREN n'y mène pas
+    assert _apercu()["vue"]["suppressions"] == []
 
 
 def test_contact_garder_corrige_et_absent(monkeypatch):

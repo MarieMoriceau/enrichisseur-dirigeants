@@ -256,7 +256,7 @@ Options : `&mail=…`, `&avant=AAAA-MM-JJ` (16/10 par défaut).
 - `v3_hubspot.py` : lecture (société déjà connue, contacts rattachés, « Base quali », dirigeant fiché ailleurs). Jeton Render `HUBSPOT_TOKEN`
   (app privée : contacts et sociétés, lecture / écriture). Jeton refusé (401, 403) : le lancement s'arrête net, comme pour Kaspr.
 - `v3_envoi_hubspot.py` : bouton « Envoyer dans HubSpot » (aperçu, 50 premières, reste). Seules les différences sont écrites. Un SIREN ou un
-  e-mail déjà porté par une fiche d'un autre nom est mis de côté. Suppressions : propriété « A supprimer » = Oui, rien n'est supprimé.
+  e-mail déjà porté par une fiche d'un autre nom est mis de côté. Suppressions après une confirmation à part (corbeille HubSpot) ; une société avec une transaction n'est jamais supprimée.
 - `v3_doublons.py` : fusion de sociétés HubSpot depuis la fiche de validation.
 - Anciens identifiants (6 chiffres au plus) : retrouvés par la propriété `id_pipedrive_loc__a_garder`. Ne pas supprimer cette propriété
   dans HubSpot, ni les colonnes Notion « Pipedrive envoyé » et « Doublons Pipedrive », encore lues.
