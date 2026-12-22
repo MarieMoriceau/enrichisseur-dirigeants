@@ -1,4 +1,4 @@
-"""Format des e-mails : test à blanc et statistiques (admin). Rien n'est écrit nulle part (ni Notion, ni Pipedrive, ni run).
+"""Format des e-mails : test à blanc et statistiques (admin). Rien n'est écrit nulle part (ni Notion, ni HubSpot, ni run).
 
   GET  /v3/validation/format                       page : coller « Contact <tab> E-mail ou domaine » → comparaison
   POST /v3/validation/api/format/test              [{prenom, nom, domaine} ou {contact, email}] → deviner() + règle du domaine

@@ -118,11 +118,11 @@ l'envoi HubSpot viendra après la migration de fin octobre, avec un test à blan
 **`/v3/validation`, administrateurs (Admin coché dans la table, ou mot de passe admin)**
 1. **Société** : adresses « Prospection physique » (relevée sur place via prospection hebdo, vraie adresse des locaux, cochée d'office ; anciennement « Notion ») / CRM / site / LinkedIn / Google, recommandation de l'outil, effectif LinkedIn, domiciliation.
    On coche l'adresse retenue (ou on la saisit), puis « Valider la société » ou « Écarter ».
-2. **Contacts CRM** (une fois la société validée) : contacts Pipedrive « probablement parti » / « à vérifier » / « toujours là »,
+2. **Contacts CRM** (une fois la société validée) : contacts HubSpot « probablement parti » / « à vérifier » / « toujours là »,
    décision garder / marquer parti / à revoir. Les nouveaux contacts y sont visibles en lecture seule, avec l'avancement des négos.
 
 **Saisie manuelle** : sur les nouveaux contacts (négos et admin) et sur les contacts CRM (admin), LinkedIn, fonction, rôle, e-mail
-et téléphone sont modifiables. Les cases corrigées à la main sont surlignées et remplacent la valeur de l'enrichisseur ou de Pipedrive
+et téléphone sont modifiables. Les cases corrigées à la main sont surlignées et remplacent la valeur de l'enrichisseur ou de HubSpot
 (gardées dans Notion : `modifie`, `final_*`, `modifie_par`).
 
 **`/v3/contacts`, pour les négos (lien e-mail ; les admins y voient tout, avec un filtre par négo)**
@@ -147,7 +147,7 @@ Contrôle des contacts CRM (étape 4b du pipeline, choix « Sociétés + dirigea
 | `PROFILS_MAX` | profils lus au plus par lancement (80 par défaut, quota LinkedIn) |
 
 **Contacts présents dans plusieurs sociétés** (HubSpot associe un contact à plusieurs sociétés) :
-- nouveau dirigeant déjà fiché dans Pipedrive chez une autre société (même nom, et même profil LinkedIn quand les deux sont connus) :
+- nouveau dirigeant déjà fiché dans HubSpot chez une autre société (même nom, et même profil LinkedIn quand les deux sont connus) :
   le négo décide de l'ajouter (« Ajouter à … ») ou de l'écarter ; l'admin décide ensuite « changer de société » ou « deux sociétés »
   (décisions de type `ailleurs` dans Décisions contacts). Aucun doublon créé.
 - même dirigeant trouvé pour plusieurs sociétés d'un lancement → « Aussi dirigeant de … » ; à l'envoi : un seul contact, associé à chacune
@@ -158,7 +158,7 @@ Contrôle des contacts CRM (étape 4b du pipeline, choix « Sociétés + dirigea
 (Contacts, alimentée par la date de validation du négo), ainsi que le téléphone saisi par les négos.
 
 **Rattrapage du contrôle des contacts CRM** (encadré retiré de l'écran admin le 16/10 ; routes et code conservés) : pour les sociétés déjà en mémoire
-traitées avant ce contrôle. Rapproche les contacts Pipedrive des dirigeants déjà trouvés, puis lit les profils LinkedIn
+traitées avant ce contrôle. Rapproche les contacts HubSpot des dirigeants déjà trouvés, puis lit les profils LinkedIn
 (si `PB_PROFILE_SCRAPER_ID` est réglé, `PROFILS_MAX` profils au plus par passage). Ni Kaspr, ni Fullenrich, ni Sales Navigator.
 Essai à blanc obligatoire sur 50 sociétés (rien n'est écrit, Excel du résultat) avant le passage réel.
 Relancer un passage plus tard reprend les contacts « à vérifier » dont le profil n'a pas encore été lu.
@@ -226,8 +226,8 @@ Tout ce qui arrive par l'API part sur le compte LinkedIn **automatisations**, ja
 
 - `POST /v3/api/lancer` — en-tête `X-Enrichisseur-Cle: <ENRICHISSEUR_API_KEY>`, corps JSON :
   `{"nom": "...", "source": "prospection-hebdo", "perimetre": "tout", "mails": ["..."], "forcer": false,
-    "societes": [{"nom", "siren", "code_postal", "ville", "adresse", "adresse_notion", "site", "id_pipedrive", "statut_pipedrive", "nego", "campagne", "ref_notion"}]}`
-  Seul `nom` est obligatoire par société. Réponse 202 : `{"ok": true, "lancement": "<id>", "recues", "ignorees_sans_nom", "suivi": "<url>"}`.
+    "societes": [{"nom", "siren", "code_postal", "ville", "adresse", "adresse_notion", "site", "id_hubspot", "nego", "campagne", "ref_notion"}]}`
+  Seul `nom` est obligatoire par société. `id_pipedrive` (ancien CRM) est encore compris à la place de `id_hubspot`. Réponse 202 : `{"ok": true, "lancement": "<id>", "recues", "ignorees_sans_nom", "suivi": "<url>"}`.
   Erreurs : 400 (JSON / champs), 401 (clé), 413 (plus de `API_MAX_SOCIETES`, 2000 par défaut), 503 (clé ou PhantomBuster non configurés).
 - `GET /v3/api/lancement/<id>` (même en-tête) : état, sociétés déjà enrichies (mémoire 6 mois), part du jour, parts reportées.
 - Au-delà du quota du jour du compte automatisations : rien n'est refusé, la suite est programmée les jours suivants à `REPRISE_HEURE`.
@@ -251,3 +251,14 @@ Validés → export HubSpot, onglets « Contacts partis » (clé = e-mail actuel
 Connecté en admin : `/v3/validation/api/attribuer-anciens` = essai à blanc (compte, n'écrit rien).
 `?confirmer=1` met le mail (par défaut mmoriceau@equation-sie.com) sur 50 sociétés ; `&limite=5000` pour le reste.
 Options : `&mail=…`, `&avant=AAAA-MM-JJ` (16/10 par défaut).
+
+## HubSpot, seul CRM depuis le 22/12/2026
+- `v3_hubspot.py` : lecture (société déjà connue, contacts rattachés, « Base quali », dirigeant fiché ailleurs). Jeton Render `HUBSPOT_TOKEN`
+  (app privée : contacts et sociétés, lecture / écriture). Jeton refusé (401, 403) : le lancement s'arrête net, comme pour Kaspr.
+- `v3_envoi_hubspot.py` : bouton « Envoyer dans HubSpot » (aperçu, 50 premières, reste). Seules les différences sont écrites. Un SIREN ou un
+  e-mail déjà porté par une fiche d'un autre nom est mis de côté. Suppressions : propriété « A supprimer » = Oui, rien n'est supprimé.
+- `v3_doublons.py` : fusion de sociétés HubSpot depuis la fiche de validation.
+- Anciens identifiants (6 chiffres au plus) : retrouvés par la propriété `id_pipedrive_loc__a_garder`. Ne pas supprimer cette propriété
+  dans HubSpot, ni les colonnes Notion « Pipedrive envoyé » et « Doublons Pipedrive », encore lues.
+- `dans_pipedrive`, dans le JSON des fiches mémoire, veut dire « déjà au CRM » : nom gardé pour relire les anciennes fiches.
+- `PIPEDRIVE_API_KEY` ne sert plus : à retirer de Render.

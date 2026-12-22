@@ -1,4 +1,4 @@
-"""Téléphones des personnes dans le fichier déposé (export Pipedrive). Lancer : python3 -m pytest tests/"""
+"""Téléphones des personnes dans le fichier déposé (export CRM). Lancer : python3 -m pytest tests/"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import v3, v3_linkedin as LI
@@ -26,7 +26,7 @@ def test_rattachement_aux_contacts_crm():
     assert LI.tels_du_fichier(r) == 2
     assert r["contacts_crm"][0]["telephone"] == "+33612345678" and r["contacts_crm"][0]["source_tel"] == "fichier déposé"
     assert r["contacts_crm"][1]["telephone"] == "+33144556677"
-    assert r["contacts_crm"][2]["telephone"] == "+33600000000"                      # numéro Pipedrive gardé
+    assert r["contacts_crm"][2]["telephone"] == "+33600000000"                      # numéro du CRM gardé
 
 
 def test_fichier_organisations_inchange():

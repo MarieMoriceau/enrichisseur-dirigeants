@@ -20,7 +20,7 @@ router = APIRouter()
 
 # en-têtes de l'onglet « Résultats » (voir excel() dans v3.py) → clés internes
 COLONNES = {
-    "ID Pipedrive": "id", "Société": "nom", "Déjà au CRM": "dans_crm", "Traitement": "mode", "Domaine": "domaine",
+    "ID CRM": "id", "ID Pipedrive": "id", "Société": "nom", "Déjà au CRM": "dans_crm", "Traitement": "mode", "Domaine": "domaine",
     "Site trouvé via": "source_site", "Contrôle du nom": "controle_nom", "Site joignable": "site_joignable",
     "SIREN CRM": "siren_crm", "État SIREN CRM": "etat_crm", "SIREN site": "siren_site", "État SIREN site": "etat_site",
     "Page où le SIREN a été trouvé": "page_siren", "SIREN par le nom (SIRENE)": "siren_nom", "Raison sociale INSEE": "raison_sociale",
@@ -72,14 +72,14 @@ def lire_excel(nom_fichier: str, data: bytes) -> dict:
         par_cle = {(s["id"] or s["nom"]): s for s in societes}
         for x in d_l[1:]:
             v = {k: _txt(c) for k, c in zip(h, x)}
-            s = par_cle.get(v.get("ID Pipedrive") or v.get("Société"))
+            s = par_cle.get(v.get("ID CRM") or v.get("ID Pipedrive") or v.get("Société"))
             if not s:
                 continue
             s["dirigeants"].append({
                 "prenom": v.get("Prénom", ""), "nom": v.get("Nom", ""), "nom_complet": f"{v.get('Prénom', '')} {v.get('Nom', '')}".strip(),
                 "fonction": v.get("Fonction", ""), "role": v.get("Rôle", ""), "lieu": v.get("Lieu", ""), "idf": v.get("Île-de-France") == "oui",
                 "linkedin": v.get("LinkedIn", ""), "email": v.get("E-mail", ""), "source_email": v.get("Source e-mail", ""),
-                "dans_pipedrive": v.get("Déjà dans Pipedrive", "")})
+                "dans_pipedrive": v.get("Déjà dans HubSpot") or v.get("Déjà dans Pipedrive", "")})
     return {"lancement": lancement, "perimetre": perim, "societes": societes}
 
 

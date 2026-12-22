@@ -3,8 +3,8 @@ Enrichisseur v3 — étapes 1 et 2
   1. Site web de la société : SIREN (mentions légales) + page LinkedIn officielle (pied de page)
   2. INSEE (API recherche-entreprises, gratuite) : société active ou fermée, raison sociale officielle
 
-Entrée : export Pipedrive des Organisations (xlsx ou csv).
-Sortie : Excel prêt pour HubSpot (rien n'est écrit dans un CRM).
+Entrée : export HubSpot des entreprises, ou tout fichier avec une colonne de noms (xlsx ou csv).
+Sortie : Excel prêt pour HubSpot (rien n'est écrit dans le CRM pendant un lancement).
 """
 import asyncio, csv, io, json, os, re, time, unicodedata, uuid
 from difflib import SequenceMatcher
@@ -19,6 +19,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 import v3_linkedin as LI
+import v3_hubspot as HS
 import v3_naf as NAF
 import v3_suivi as SUIVI
 import v3_memoire as MEM
@@ -46,18 +47,15 @@ router.include_router(FORMATS.router)            # format des e-mails par domain
 import v3_terrain as TERRAIN
 router.include_router(TERRAIN.router)            # adresse physique reprise de la base Prospection terrain
 import v3_doublons as DOUBLONS
-router.include_router(DOUBLONS.router)           # doublons de la société dans Pipedrive : fusion depuis la validation
-import v3_envoi_pipedrive as ENVOI_PD
-router.include_router(ENVOI_PD.router)           # envoi direct des validations dans Pipedrive (01/12)
+router.include_router(DOUBLONS.router)           # doublons de la société dans HubSpot : fusion depuis la validation
 import v3_envoi_hubspot as ENVOI_HS
-router.include_router(ENVOI_HS.router)           # partis envoyés dans HubSpot seulement (18/12)
+router.include_router(ENVOI_HS.router)           # envoi direct des validations et des partis dans HubSpot (22/12)
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
 INSEE_API = "https://recherche-entreprises.api.gouv.fr/search"
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-PIPEDRIVE_KEY = os.getenv("PIPEDRIVE_API_KEY", "")
-HUBSPOT_TOKEN = os.getenv("HUBSPOT_TOKEN", "")   # à brancher après la migration
+HUBSPOT_TOKEN = os.getenv("HUBSPOT_TOKEN", "")   # app privée HubSpot : contacts et sociétés, lecture / écriture
 FORMES = r"\b(sas|sasu|sarl|eurl|sa|sca|snc|sci|selarl|selas|scp|groupe|group|holding|france|paris|international|ltd|limited|gmbh|inc|llp|llc|et associes|associes|and partners|partners)\b"
 CHEMINS_LEGAUX = ["/mentions-legales", "/mentions-legales/", "/fr/mentions-legales", "/legal",
                   "/mentions", "/legal-notice", "/informations-legales", "/cgu", "/cgv"]
@@ -292,60 +290,21 @@ def adresses_site(adresses: list, siege_insee: str = "") -> tuple:
 
 
 # ───────────────────────── étape 0 : la société est-elle déjà dans le CRM ? ─────────────────────────
-_CHAMPS_PD = {}
-
-
-async def _champs_pipedrive(api: httpx.AsyncClient) -> dict:
-    """Clés internes des champs SIREN et SITE INTERNET des organisations Pipedrive (lues une fois)."""
-    if not _CHAMPS_PD:
-        try:
-            r = await api.get("https://api.pipedrive.com/v1/organizationFields",
-                              params={"api_token": PIPEDRIVE_KEY, "limit": 500})
-            for f in r.json().get("data") or []:
-                n = (f.get("name") or "").lower()
-                if n == "siren":
-                    _CHAMPS_PD["siren"] = f["key"]
-                elif n in ("site internet", "site web", "website") and "site" not in _CHAMPS_PD:
-                    _CHAMPS_PD["site"] = f["key"]
-                elif "base quali" in norm_nom(n) and "base_quali" not in _CHAMPS_PD:
-                    _CHAMPS_PD["base_quali"] = f["key"]          # liste déroulante : on garde les libellés
-                    _CHAMPS_PD["base_quali_options"] = {str(o.get("id")): o.get("label", "") for o in (f.get("options") or [])}
-        except Exception as e:
-            print(f"[V3 PIPEDRIVE CHAMPS] {e}")
-        _CHAMPS_PD.setdefault("ok", True)
-    return _CHAMPS_PD
-
-
-def base_quali_de(d: dict, champs: dict) -> str:
-    """Valeur du champ « Base quali » d'une organisation Pipedrive, en clair (une liste déroulante renvoie des numéros)."""
-    v = d.get(champs.get("base_quali", ""), "") if champs.get("base_quali") else ""
-    if v in (None, ""):
-        return ""
-    opts = champs.get("base_quali_options") or {}
-    if opts:
-        return ", ".join(opts.get(x.strip(), x.strip()) for x in str(v).split(",") if x.strip())
-    return str(v).strip()
-
-
-async def base_quali_pipedrive(api: httpx.AsyncClient, org_id: str) -> str:
-    """« Base quali » lue directement sur la fiche Pipedrive (quand on connaît son ID)."""
-    org_id = re.sub(r"\D", "", str(org_id or ""))
-    if not PIPEDRIVE_KEY or not org_id:
+async def base_quali_crm(api: httpx.AsyncClient, ident: str) -> str:
+    """« Base quali » lue directement sur la fiche HubSpot (Record ID, ou identifiant de l'ancien CRM)."""
+    if not HS.actif() or not ident:
         return ""
     try:
-        champs = await _champs_pipedrive(api)
-        if not champs.get("base_quali"):
-            return ""
-        d = (await api.get(f"https://api.pipedrive.com/v1/organizations/{org_id}",
-                           params={"api_token": PIPEDRIVE_KEY})).json().get("data") or {}
-        return base_quali_de(d, champs)
+        return HS.base_quali_de(HS.props(await HS.lire_societe(api, str(ident))))
+    except LI.FournisseurEnPanne:
+        raise
     except Exception as e:
-        print(f"[V3 PIPEDRIVE BASE QUALI] {org_id}: {e}")
+        print(f"[V3 HUBSPOT BASE QUALI] {ident}: {e}")
         return ""
 
 
 def meme_societe_crm(a: str, b: str) -> bool:
-    """Même société dans Pipedrive : nom identique ou presque (fautes de frappe). Un mot en commun ne suffit pas quand le nom
+    """Même société dans le CRM : nom identique ou presque (fautes de frappe). Un mot en commun ne suffit pas quand le nom
     cherché tient en un seul mot : « Oliver » ≠ « Oliver Wyman » ≠ « Bernd Oliver Bühler » (06/11)."""
     na, nb = norm_nom(a), norm_nom(b)
     if not na or not nb:
@@ -358,36 +317,15 @@ def meme_societe_crm(a: str, b: str) -> bool:
 
 
 async def chercher_crm(api: httpx.AsyncClient, nom: str, cp: str) -> dict:
-    """Cherche la société dans Pipedrive par son nom (et son code postal s'il est connu)."""
-    if not PIPEDRIVE_KEY:
+    """Cherche la société dans HubSpot par son nom (et son code postal s'il est connu)."""
+    if not HS.actif():
         return {}
     try:
-        champs = await _champs_pipedrive(api)
-        r = await api.get("https://api.pipedrive.com/v1/organizations/search",
-                          params={"term": nom, "fields": "name", "limit": 5, "api_token": PIPEDRIVE_KEY})
-        items = [i.get("item", {}) for i in (r.json().get("data") or {}).get("items", [])]
-        cands = [i for i in items if meme_societe_crm(nom, i.get("name", ""))]
-        if cp:
-            meme_cp = [i for i in cands if cp in str((i.get("address") or ""))]
-            cands = meme_cp or cands
-        if not cands:
-            return {}
-        # doublons : on préfère la fiche qui a un SIREN (puis un site)
-        choix = None
-        for org in cands[:3]:
-            d = (await api.get(f"https://api.pipedrive.com/v1/organizations/{org['id']}",
-                               params={"api_token": PIPEDRIVE_KEY})).json().get("data") or {}
-            sir = re.sub(r"\D", "", str(d.get(champs.get("siren", ""), "") or ""))[:9]
-            note = (luhn_ok(sir), bool(d.get(champs.get("site", ""))))
-            if choix is None or note > choix[0]:
-                choix = (note, org, d, sir)
-        _, org, d, siren = choix
-        return {"id": str(org["id"]), "autres_fiches": ", ".join(str(c["id"]) for c in cands if c["id"] != org["id"]),
-                "nom_crm": d.get("name", ""), "siren": siren if luhn_ok(siren) else "",
-                "site": str(d.get(champs.get("site", ""), "") or ""), "adresse": d.get("address") or "",
-                "base_quali": base_quali_de(d, champs), "doublons": len(cands)}
+        return await HS.chercher_societe(api, nom, cp)
+    except LI.FournisseurEnPanne:                     # jeton refusé : on arrête, sinon tout passerait pour nouveau
+        raise
     except Exception as e:
-        print(f"[V3 PIPEDRIVE] {nom}: {e}")
+        print(f"[V3 HUBSPOT] {nom}: {e}")
         return {}
 
 
@@ -756,25 +694,26 @@ def lire_fichier(nom: str, data: bytes) -> list:
             if all(m in hl for m in mots) and not any(x in hl for x in exclure):
                 return h
         return None
-    c_id = col("organisation", "id") or col("id", exclure=("personne",))
-    c_nom = (col("organisation", "nom") or col("nom", exclure=("personne", "famille", "prénom", "prenom"))
+    # export HubSpot des entreprises (« Record ID », « Company name ») d'abord, puis les autres fichiers
+    c_id = col("record id") or col("organisation", "id") or col("id", exclure=("personne",))
+    c_nom = (col("company name", exclure=("domain",)) or col("nom de l'entreprise") or col("organisation", "nom") or col("nom", exclure=("personne", "famille", "prénom", "prenom"))
              or col("société") or col("societe") or col("entreprise") or col("company") or col("raison sociale") or col("name"))
     if not c_nom and lignes:
         c_nom = list(lignes[0].keys())[0]       # fichier d'une seule colonne : la 1re colonne = les noms
-    c_cp = col("code postal") or col("cp") or col("zip")
+    c_cp = col("code postal") or col("postal code") or col("cp") or col("zip")
     c_ville = col("ville") or col("city")
-    c_site = col("site internet") or col("site web") or col("website") or col("site")
+    c_site = col("company domain name") or col("site internet") or col("site web") or col("website") or col("site")
     c_site2 = col("site web") if c_site and "internet" in c_site.lower() else None
     c_siren = col("siren")
     c_notion = (col("adresse notion") or col("adresse des locaux") or col("adresse locaux")
                 or col("adresse physique") or col("terrain", exclure=("personne",)))     # fichier de prospection terrain
     c_quali = col("base quali")
-    c_li = col("linkedin", exclure=("personne", "contact", "dirigeant"))     # page LinkedIn de la société, saisie à la main
+    c_li = col("linkedin company page") or col("linkedin", exclure=("personne", "contact", "dirigeant"))     # page LinkedIn de la société, saisie à la main
     c_bail = col("date debut de bail") or col("date début de bail") or col("debut de bail", exclure=("annee", "année")) \
         or col("début de bail", exclure=("annee", "année"))
     c_flex = col("operateur flex") or col("opérateur flex") or col("flexoffice")
-    c_adr = col("adresse", exclure=("verifi", "vérifi", "notion", "locaux", "personne", "physique", "terrain")) or col("address", exclure=("personne",))
-    # export « personnes » de Pipedrive : une ligne par personne, numéro de téléphone de chaque contact
+    c_adr = col("street address", exclure=("address 2",)) or col("adresse", exclure=("verifi", "vérifi", "notion", "locaux", "personne", "physique", "terrain")) or col("address", exclure=("personne",))
+    # export « personnes » du CRM : une ligne par personne, numéro de téléphone de chaque contact
     entetes = list(lignes[0].keys()) if lignes else []
     c_p_tels = [h for h in entetes if "personne" in h.lower() and any(m in h.lower() for m in ("téléphone", "telephone", "phone", "mobile", "tél"))]
     c_p_id = col("personne", "id")
@@ -1001,20 +940,20 @@ async def _traiter(job_id: str, orgs: list):
             async with sem:
                 if job["stop"]:
                     return
-                # étape 0 : déjà dans le CRM ? (fichier avec SIREN, ou recherche Pipedrive par le nom)
+                # étape 0 : déjà dans le CRM ? (fichier avec SIREN, ou recherche HubSpot par le nom)
                 o = dict(o)
                 o["dans_crm"] = "fichier" if o["siren_crm"] else ""
                 if not o["siren_crm"]:
                     crm = await chercher_crm(api, o["nom"], o.get("cp", ""))
                     if crm:
-                        o["dans_crm"] = "Pipedrive" + (f" ({crm['doublons']} fiches, doublons : {crm['autres_fiches']})" if crm["doublons"] > 1 else "")
+                        o["dans_crm"] = "HubSpot" + (f" ({crm['doublons']} fiches, doublons : {crm['autres_fiches']})" if crm["doublons"] > 1 else "")
                         o["id"] = o["id"] or crm["id"]
                         o["siren_crm"] = crm["siren"]
                         o["site_crm"] = o["site_crm"] or crm["site"]
                         o["adresse_crm"] = o["adresse_crm"] or crm["adresse"]
                         o["base_quali_crm"] = o.get("base_quali_crm") or crm.get("base_quali", "")
                 elif o.get("id") and not o.get("base_quali_crm"):    # fiche connue par son ID : on lit sa « Base quali »
-                    o["base_quali_crm"] = await base_quali_pipedrive(api, o["id"])
+                    o["base_quali_crm"] = await base_quali_crm(api, o["id"])
                 adresse_seule = bool(o["siren_crm"])      # SIREN déjà connu : pas de recherche de SIREN (adresse, effectif et dirigeants oui)
                 doms = domaines(o["site_crm"])
                 dom, src = (doms[0] if doms else ""), "CRM"
@@ -1248,7 +1187,7 @@ def excel(job) -> bytes:
         "• Suppressions : radiées avec site mort, à valider avant de les retirer",
         "• À vérifier : SIREN fermé mais site en ligne (changement de SIREN probable)", "",
         "RÈGLES",
-        "• Étape 0 : si la société a déjà un SIREN (dans le fichier ou dans Pipedrive), on ne recherche pas son SIREN ; adresse, effectif et dirigeants oui.",
+        "• Étape 0 : si la société a déjà un SIREN (dans le fichier ou dans HubSpot), on ne recherche pas son SIREN ; adresse, effectif et dirigeants oui.",
         "  Son SIREN est seulement contrôlé à l'INSEE (gratuit), pour repérer les sociétés fermées.",
         "• Le SIREN vient des mentions légales du site, contrôlé (clé de Luhn) puis vérifié à l'INSEE.",
         "• Société sans site connu : on la cherche d'abord dans SIRENE par son nom (et son code postal), puis on cherche son site sur le web.",
@@ -1271,16 +1210,16 @@ def excel(job) -> bytes:
         "  (président, gérant, DG) sont repris, et leur e-mail est cherché par Fullenrich (nom + site).",
         "  Niveaux recherchés : C-level, propriétaires et associés, VP, et directeurs jusqu'à 200 salariés LinkedIn. Tous les rôles",
         f"  sont enrichis en e-mail ({LI.EMAILS_MAX} dirigeants au plus par société, les rôles 1 à 5 d'abord).",
-        "  E-mails : un dirigeant déjà présent dans Pipedrive (même société) n'est pas enrichi ; sinon Kaspr, puis Fullenrich en secours.",
+        "  E-mails : un dirigeant déjà présent dans HubSpot (même société) n'est pas enrichi ; sinon Kaspr, puis Fullenrich en secours.",
         "  Avant Kaspr : si le domaine a un format d'e-mail FIABLE (au moins 2 adresses connues, 80 % au même format), l'adresse est",
         "  déduite (prenom.nom@, pnom@…) puis vérifiée par Captain Verify. « ok » : gardée (source « Format », ligne en jaune). Sinon : Kaspr.",
         "  « Alerte format » : nom composé, ou format court (prenom@, nom@, pn@) avec un risque d'homonyme dans la société.",
-        "  L'onglet Import HubSpot contacts ne contient que les NOUVEAUX dirigeants (absents de Pipedrive).",
+        "  L'onglet Import HubSpot contacts ne contient que les NOUVEAUX dirigeants (absents de HubSpot).",
         "• Quota : 150 sociétés par jour passent par LinkedIn (tous négos confondus). Au-delà, la suite part le lendemain à 7 h.",
         "• Mémoire : une société traitée depuis moins de 6 mois est reprise sans nouvelle recherche (colonne « Reprise de la mémoire »).",
         "• Croissance des effectifs : comparée à la dernière mesure LinkedIn d'au moins 3 mois gardée par l'outil.",
         "  « première mesure » = société jamais mesurée avant : la croissance apparaîtra aux passages suivants.",
-        "• Rien n'est écrit dans Pipedrive ni HubSpot.",
+        "• Rien n'est écrit dans HubSpot pendant un lancement : l'envoi part de l'écran de validation.",
     ]
     if job.get("journal"):
         lignes += ["", "JOURNAL DES ÉTAPES LINKEDIN"] + job["journal"]
@@ -1289,7 +1228,7 @@ def excel(job) -> bytes:
     ws["A1"].font = Font(name="Arial", bold=True, size=13, color="4A1E5C")
     ws.column_dimensions["A"].width = 110
 
-    cols = [("ID Pipedrive", "id"), ("Société", "nom"), ("Reprise de la mémoire", "memoire"), ("Déjà au CRM", "dans_crm"), ("Traitement", "mode"), ("Domaine", "domaine"), ("Site trouvé via", "source_site"),
+    cols = [("ID CRM", "id"), ("Société", "nom"), ("Reprise de la mémoire", "memoire"), ("Déjà au CRM", "dans_crm"), ("Traitement", "mode"), ("Domaine", "domaine"), ("Site trouvé via", "source_site"),
             ("Contrôle du nom", "controle_nom"), ("Site joignable", "site_joignable"),
             ("SIREN CRM", "siren_crm"), ("État SIREN CRM", "etat_crm"), ("SIREN site", "siren_site"),
             ("État SIREN site", "etat_site"), ("Page où le SIREN a été trouvé", "page_siren"),
@@ -1318,7 +1257,7 @@ def excel(job) -> bytes:
     feuille(wb, "Résultats", [c for c, _ in cols], [[r.get(k_, "") for _, k_ in cols] for r in res])
 
     hub = [r for r in res if r["statut"] == "Active" and r["confiance"] == "haute" and r["domaine"]]
-    ent = ["Company Domain Name", "Name", "SIREN", "LinkedIn Company Page", "STATUT ACTIVITÉ", "Raison sociale", "ID Pipedrive", "Date relevé",
+    ent = ["Company Domain Name", "Name", "SIREN", "LinkedIn Company Page", "STATUT ACTIVITÉ", "Raison sociale", "ID CRM", "Date relevé",
            "CODE NAF", "ACTIVITÉ", "SECTEUR", "DOMICILIATION", "Street Address", "Postal Code", "City"]
     if li_:
         ent += ["EFFECTIF LINKEDIN", "DATE EFFECTIF", "CROISSANCE EFFECTIF (%)"]
@@ -1337,7 +1276,7 @@ def excel(job) -> bytes:
         return l
     feuille(wb, "Import HubSpot", ent, [ligne_hub(r) for r in hub])
     adr = [r for r in res if r.get("confiance_adresse") == "moyenne"]
-    ent_a = ["ID Pipedrive", "Société", "Adresse CRM", "Adresse site", "Page de l'adresse site"]
+    ent_a = ["ID CRM", "Société", "Adresse CRM", "Adresse site", "Page de l'adresse site"]
     if li_:
         ent_a += ["Adresse LinkedIn", "Adresse Google"]
     ent_a += ["Adresse proposée", "Action"] + (["Effectif LinkedIn"] if li_ else []) + ["Valider ? (oui/non)"]
@@ -1347,20 +1286,20 @@ def excel(job) -> bytes:
              + [r.get("adresse_proposee", ""), r.get("action_adresse", "")]
              + ([r.get("effectif_linkedin", "")] if li_ else []) + [""] for r in adr])
     dom_ = [r for r in res if str(r.get("verdict_domiciliation", "")).startswith(("🎯", "📍"))]
-    feuille(wb, "Domiciliations", ["ID Pipedrive", "Société", "Verdict", "Pourquoi", "Siège légal INSEE", "Adresse des bureaux",
+    feuille(wb, "Domiciliations", ["ID CRM", "Société", "Verdict", "Pourquoi", "Siège légal INSEE", "Adresse des bureaux",
                                    "Confiance adresse", "Code NAF", "Activité (NAF)", "Secteur"] + (["Effectif LinkedIn"] if li_ else []),
             [[r["id"], r["nom"], r.get("verdict_domiciliation", ""), r.get("raison_domiciliation", ""), r.get("siege_insee", ""),
               r.get("adresse_proposee", ""), r.get("confiance_adresse", ""), r.get("naf", ""), r.get("activite", ""), r.get("secteur", "")]
              + ([r.get("effectif_linkedin", "")] if li_ else []) for r in dom_])
     corr = [r for r in res if str(r.get("action_adresse", "")).startswith(("🔄", "➕"))]
-    feuille(wb, "Adresses à corriger", ["ID Pipedrive", "Société", "Ancienne adresse (CRM)", "Nouvelle adresse", "Sources", "Action"],
+    feuille(wb, "Adresses à corriger", ["ID CRM", "Société", "Ancienne adresse (CRM)", "Nouvelle adresse", "Sources", "Action"],
             [[r["id"], r["nom"], r.get("adresse_crm", ""), r.get("adresse_proposee", ""), r.get("sources_adresse", ""),
               r.get("action_adresse", "")] for r in corr])
     if perim in ("dirigeants", "tout"):
         dir_ = [(r, d) for r in res for d in sorted(r.get("dirigeants", []), key=lambda d: d["role"])]
-        ent_d = ["ID Pipedrive", "Société", "Domaine", "Prénom", "Nom", "Fonction", "Rôle", "Lieu", "Île-de-France", "LinkedIn"]
+        ent_d = ["ID CRM", "Société", "Domaine", "Prénom", "Nom", "Fonction", "Rôle", "Lieu", "Île-de-France", "LinkedIn"]
         if perim == "tout":
-            ent_d += ["Déjà dans Pipedrive", "E-mail", "Source e-mail", "Alerte format"]
+            ent_d += ["Déjà dans HubSpot", "E-mail", "Source e-mail", "Alerte format"]
 
         def ligne_d(r, d):
             l = [r["id"], r["nom"], r["domaine"], d["prenom"], d["nom"], d["fonction"], d["role"], d["lieu"],
@@ -1378,7 +1317,7 @@ def excel(job) -> bytes:
         if crm:
             ordre = {"probablement parti": 0, "à vérifier": 1, "toujours là": 2}
             crm.sort(key=lambda x: (ordre.get(x[1]["statut"], 3), x[0]["nom"]))
-            feuille(wb, "Contacts CRM", ["ID Pipedrive", "Société", "ID personne", "Nom", "Fonction CRM", "E-mail CRM",
+            feuille(wb, "Contacts CRM", ["ID CRM", "Société", "ID personne", "Nom", "Fonction CRM", "E-mail CRM",
                                          "LinkedIn", "Statut", "Détail"],
                     [[r["id"], r["nom"], p["id"], p["nom_complet"], p["fonction"], p["email"], p["linkedin"], p["statut"], p["detail"]]
                      for r, p in crm])
@@ -1388,10 +1327,10 @@ def excel(job) -> bytes:
                                                "Company Domain Name", "Rôle", "Date relevé"],
                 [[d["prenom"], d["nom"], d["email"], d["fonction"], d["linkedin"], r["domaine"], d["role"], auj] for r, d in contacts])
     sup = [r for r in res if r["statut"] == "Radiée"]
-    feuille(wb, "Suppressions", ["ID Pipedrive", "Société", "Domaine", "SIREN", "Raison sociale INSEE", "Date fermeture", "Site joignable", "Supprimer ? (oui/non)"],
+    feuille(wb, "Suppressions", ["ID CRM", "Société", "Domaine", "SIREN", "Raison sociale INSEE", "Date fermeture", "Site joignable", "Supprimer ? (oui/non)"],
             [[r["id"], r["nom"], r["domaine"], r["siren_site"] or r["siren_crm"], r["raison_sociale"], r["date_fermeture"], r["site_joignable"], ""] for r in sup])
     av = [r for r in res if r["statut"] == "Radiée, à vérifier"]
-    feuille(wb, "À vérifier", ["ID Pipedrive", "Société", "Domaine", "SIREN CRM", "SIREN site", "Raison sociale INSEE", "Date fermeture", "Action"],
+    feuille(wb, "À vérifier", ["ID CRM", "Société", "Domaine", "SIREN CRM", "SIREN site", "Raison sociale INSEE", "Date fermeture", "Action"],
             [[r["id"], r["nom"], r["domaine"], r["siren_crm"], r["siren_site"], r["raison_sociale"], r["date_fermeture"], r["action"]] for r in av])
     b = io.BytesIO()
     wb.save(b)
@@ -1406,7 +1345,7 @@ def excel_nego(job: dict) -> bytes:
     ws = wb.active
     ws.title = "Contacts"
     ent = (["Société", "Effectif LinkedIn", "Évolution effectif", "Prénom", "Nom", "Fonction", "Rôle", "Lieu", "LinkedIn"]
-           + (["E-mail", "Déjà dans Pipedrive"] if tout else []))
+           + (["E-mail", "Déjà dans HubSpot"] if tout else []))
     lignes = []
     for r in sorted(res, key=lambda r: (r.get("nom") or "").lower()):
         for d in sorted(r.get("dirigeants", []), key=lambda d: d["role"]):
@@ -1826,13 +1765,13 @@ async def relancer_corriges(req: Request):
     return rep
 
 
-async def nom_pipedrive(org_id: str) -> str:
-    if not PIPEDRIVE_KEY or not str(org_id).isdigit():
+async def nom_crm(ident: str) -> str:
+    """Nom de la fiche HubSpot de la société ; "" si elle n'y est pas."""
+    if not HS.actif() or not str(ident).isdigit():
         return ""
     try:
         async with httpx.AsyncClient(timeout=15) as api:
-            r = await api.get(f"https://api.pipedrive.com/v1/organizations/{org_id}", params={"api_token": PIPEDRIVE_KEY})
-            return ((r.json() or {}).get("data") or {}).get("name") or ""
+            return HS.props(await HS.lire_societe(api, ident)).get("name", "")
     except Exception:
         return ""
 
@@ -1851,9 +1790,9 @@ async def _orgs_a_relancer(pages: list) -> list:
         if info.get("siren_corrige") and luhn_ok(info.get("siren") or ""):
             o["siren_crm"] = info["siren"]
         if o["id"] and (info.get("siren_corrige") or (info.get("nom") and info["nom"] != d.get("nom"))):
-            # fiche Pipedrive trouvée par l'outil sur un mot du nom (« Oliver » → « Bernd Oliver Bühler ») : on la lâche
-            nom_pd = await nom_pipedrive(o["id"])
-            if nom_pd and not meme_societe_crm(o["nom"], nom_pd) and not meme_societe_crm(d.get("nom", ""), nom_pd):
+            # fiche CRM trouvée par l'outil sur un mot du nom (« Oliver » → « Bernd Oliver Bühler ») : on la lâche
+            nom_fiche = await nom_crm(o["id"])
+            if nom_fiche and not meme_societe_crm(o["nom"], nom_fiche) and not meme_societe_crm(d.get("nom", ""), nom_fiche):
                 o["id"] = ""
         return o | {k: d[k] for k in CHAMPS_ORG[7:] if d.get(k) not in (None, "", {})}
     return [o for o in await asyncio.gather(*(une(p) for p in pages)) if o.get("nom")]
@@ -1946,8 +1885,8 @@ async def profils_restants(req: Request, lancement: str = "", confirmer: int = 0
 
 @router.get("/v3/validation/api/base-quali/{page_id}")
 async def base_quali_lire(page_id: str, req: Request):
-    """Admin : « Base quali » de la société. crm = valeur lue maintenant dans Pipedrive (sinon celle du fichier),
-    retenue = valeur enregistrée dans l'outil, options = choix de la liste déroulante Pipedrive (vide = texte libre)."""
+    """Admin : « Base quali » de la société. crm = valeur lue maintenant dans HubSpot (sinon celle du fichier),
+    retenue = valeur enregistrée dans l'outil, options = choix de la liste déroulante HubSpot."""
     if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
@@ -1955,17 +1894,19 @@ async def base_quali_lire(page_id: str, req: Request):
     info, data = await asyncio.gather(VALID._une(page_id), MEM.lire(page_id))
     if not info:
         return JSONResponse({"erreur": "société introuvable"}, 404)
-    async with httpx.AsyncClient(timeout=15) as api:
-        champs = await _champs_pipedrive(api) if PIPEDRIVE_KEY else {}
-        en_direct = await base_quali_pipedrive(api, (data or {}).get("id", "")) if (data or {}).get("id") else ""
+    ident = str((data or {}).get("id") or "")
+    try:
+        async with httpx.AsyncClient(timeout=15) as api:
+            en_direct = await base_quali_crm(api, ident)
+    except LI.FournisseurEnPanne as e:
+        return JSONResponse({"erreur": str(e)}, 502)
     return {"crm": en_direct or (data or {}).get("base_quali_crm", ""), "retenue": info.get("base_quali", ""),
-            "options": [o for o in (champs.get("base_quali_options") or {}).values() if o],
-            "champ_trouve": bool(champs.get("base_quali")), "id_pipedrive": (data or {}).get("id", "")}
+            "options": list(HS.BASE_QUALI.values()), "id_crm": ident}
 
 
 @router.post("/v3/validation/api/base-quali/{page_id}")
 async def base_quali_ecrire(page_id: str, req: Request):
-    """Admin : enregistre la « Base quali » retenue (rien n'est écrit dans Pipedrive). Corps : {"valeur": "…"}."""
+    """Admin : enregistre la « Base quali » retenue (elle part dans HubSpot au prochain envoi). Corps : {"valeur": "…"}."""
     if (x := await VALID.refus_societe(req, page_id)):
         return x
     if not VALID.RE_PAGE.fullmatch(page_id):
@@ -2230,12 +2171,13 @@ def _api_refus(req: Request):
 
 
 def _org_api(x: dict) -> dict:
-    """Une société reçue en JSON → le format interne (comme une ligne d'export Pipedrive)."""
+    """Une société reçue en JSON → le format interne (comme une ligne d'export CRM).
+    « id_hubspot » de préférence ; « id_pipedrive », envoyé par les autres outils, reste compris (ancien identifiant)."""
     t = lambda k: str(x.get(k) or "").strip()
     siren = re.sub(r"\D", "", t("siren"))[:9]
     infos = {k: t(k) for k in ("statut_pipedrive", "nego", "campagne", "ref_notion") if t(k)}
     notion = t("adresse_notion") or t("adresse_locaux")
-    return {"id": re.sub(r"\.0$", "", t("id_pipedrive")), "nom": t("nom"), "site_crm": t("site"),
+    return {"id": re.sub(r"\.0$", "", t("id_hubspot") or t("id_pipedrive")), "nom": t("nom"), "site_crm": t("site"),
             "siren_crm": siren if luhn_ok(siren) else "", "adresse_crm": t("adresse"),
             "cp": re.sub(r"\D", "", t("code_postal"))[:5] or _cp_de(notion), "ville": t("ville"),
             **({"adresse_notion": notion} if notion else {}), **({"infos_source": infos} if infos else {}),
@@ -2350,7 +2292,7 @@ async def status(jid: str):
 @router.get("/v3/config")
 async def config():
     return {"linkedin": LI.pb_configure(), "url_finder": bool(LI.PB_URL_FINDER), "salesnav": bool(LI.PB_SALESNAV),
-            "kaspr": bool(LI.KASPR_KEY), "fullenrich": bool(LI.FULLENRICH_KEY), "gmaps": bool(LI.PB_GMAPS), "max": LI.MAX_LINKEDIN,
+            "hubspot": HS.actif(), "kaspr": bool(LI.KASPR_KEY), "fullenrich": bool(LI.FULLENRICH_KEY), "gmaps": bool(LI.PB_GMAPS), "max": LI.MAX_LINKEDIN,
             "deux_comptes": PLAN.deux_comptes(), "compte_negos": {"scraper": bool(LI.PB_SCRAPER_NEGOS),
             "salesnav": bool(LI.PB_SALESNAV_NEGOS), "profils": bool(LI.PB_PROFILS_NEGOS),
             "url_finder": bool(LI.PB_URL_FINDER_NEGOS), "gmaps": bool(LI.PB_GMAPS_NEGOS)}}

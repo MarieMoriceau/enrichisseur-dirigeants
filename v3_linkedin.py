@@ -14,6 +14,7 @@ from urllib.parse import quote
 import httpx
 
 import formats_email as FE                         # format des e-mails par domaine (07/12/2026)
+import v3_hubspot as HS                            # le CRM (22/12/2026)
 
 PB_KEY = os.getenv("PHANTOMBUSTER_API_KEY", "")
 PB_URL_FINDER = os.getenv("PB_URL_FINDER_ID", "")
@@ -39,7 +40,6 @@ FULLENRICH_KEY = os.getenv("FULLENRICH_API_KEY", "")
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 # Représentants SIRENE sans profil : recherche de leur profil LinkedIn (recherche web Claude), puis Kaspr (05/11)
 PROFILS_SIRENE = os.getenv("PROFILS_SIRENE", "1") != "0"
-PIPEDRIVE_KEY = os.getenv("PIPEDRIVE_API_KEY", "")
 PB_API = "https://api.phantombuster.com/api/v2"
 MAX_LINKEDIN = 150          # quota prudent par lancement (recommandation PhantomBuster avec Sales Navigator)
 
@@ -630,83 +630,36 @@ async def kaspr_email(c: httpx.AsyncClient, nom: str, url_profil: str) -> str:
     return ""
 
 
-# ───────────────────────── Pipedrive (personnes) & Fullenrich ─────────────────────────
-async def personne_pipedrive(c: httpx.AsyncClient, nom_complet: str, r: dict, ressemblance) -> dict:
-    """La personne existe-t-elle déjà dans Pipedrive, rattachée à cette société ?"""
-    if not nom_complet:
+# ───────────────────────── contacts déjà dans HubSpot ─────────────────────────
+async def personne_crm(c: httpx.AsyncClient, nom_complet: str, r: dict, ressemblance) -> dict:
+    """La personne existe-t-elle déjà dans HubSpot, rattachée à cette société ?"""
+    if not (HS.actif() and nom_complet):
         return {}
     try:
-        res = await c.get("https://api.pipedrive.com/v1/persons/search",
-                          params={"term": nom_complet, "fields": "name", "limit": 10, "api_token": PIPEDRIVE_KEY})
-        items = [i.get("item", {}) for i in (res.json().get("data") or {}).get("items", [])]
-        for p in items:
-            if ressemblance(nom_complet, p.get("name", "")) < 0.9:
-                continue
-            org = p.get("organization") or {}
-            meme_org = (r.get("id") and str(org.get("id")) == str(r["id"])) or \
-                       ressemblance(r.get("nom", ""), org.get("name", "") or "") >= 0.8
-            if not meme_org:
-                continue
-            emails = [e for e in (p.get("emails") or []) if isinstance(e, str) and "@" in e]
-            return {"id": p.get("id"), "email": emails[0] if emails else ""}
+        for x in await HS.contacts_du_nom(c, nom_complet, ressemblance, 0.9):
+            societes = x["societes"] or [("", HS.props(x["fiche"]).get("company", ""))]
+            if any((i and i == str(r.get("id"))) or ressemblance(r.get("nom", ""), n or "") >= 0.8 for i, n in societes):
+                return {"id": x["contact"]["id"], "email": x["contact"]["email"]}
+    except FournisseurEnPanne:
+        raise
     except Exception as e:
-        print(f"[V3 PIPEDRIVE PERSONNE] {nom_complet}: {e}")
+        print(f"[V3 HUBSPOT CONTACT] {nom_complet}: {e}")
     return {}
 
-# ───────────────────────── contacts déjà au CRM : toujours dans la société ? ─────────────────────────
-_CHAMP_LI_PERSONNE: dict = {}
 
-
-async def _champ_linkedin_personne(c: httpx.AsyncClient) -> str:
-    """Clé interne du champ « LinkedIn » des personnes Pipedrive (lue une fois)."""
-    if "ok" not in _CHAMP_LI_PERSONNE:
-        try:
-            r = await c.get("https://api.pipedrive.com/v1/personFields", params={"api_token": PIPEDRIVE_KEY, "limit": 500})
-            champs = r.json().get("data") or []
-            voulu = os.getenv("PIPEDRIVE_CHAMP_LINKEDIN", "").strip().lower()   # nom exact du champ, si besoin de forcer
-            noms = [voulu] if voulu else ["url link", "linkedin", "url linkedin", "profil linkedin"]
-            for n in noms:                                   # chez Equation, le champ s'appelle « URL LINK »
-                f = next((f for f in champs if (f.get("name") or "").strip().lower() == n), None) \
-                    or next((f for f in champs if n in (f.get("name") or "").lower()), None)
-                if f:
-                    _CHAMP_LI_PERSONNE["cle"] = f["key"]
-                    print(f"[V3 PIPEDRIVE] champ LinkedIn des personnes : « {f.get('name')} »")
-                    break
-        except Exception as e:
-            print(f"[V3 PIPEDRIVE CHAMP LINKEDIN] {e}")
-        _CHAMP_LI_PERSONNE["ok"] = True
-    return _CHAMP_LI_PERSONNE.get("cle", "")
-
-
-async def personnes_societe(c: httpx.AsyncClient, org_id: str) -> list:
-    """Personnes rattachées à l'organisation Pipedrive."""
-    if not (PIPEDRIVE_KEY and str(org_id).isdigit()):
+async def personnes_societe(c: httpx.AsyncClient, societe_id: str) -> list:
+    """Contacts rattachés à la société HubSpot (Record ID, ou identifiant de l'ancien CRM)."""
+    if not (HS.actif() and str(societe_id).isdigit()):
         return []
-    cle_li = await _champ_linkedin_personne(c)
-    out, debut = [], 0
     try:
-        while True:
-            r = await c.get(f"https://api.pipedrive.com/v1/organizations/{org_id}/persons",
-                            params={"api_token": PIPEDRIVE_KEY, "start": debut, "limit": 100})
-            j = r.json()
-            for p in j.get("data") or []:
-                emails = [e.get("value", "") for e in (p.get("email") or []) if isinstance(e, dict)]
-                emails = [e for e in emails if "@" in e]                  # « v » = case vide (ancienne convention)
-                li = str(p.get(cle_li) or "").strip() if cle_li else ""
-                if "linkedin.com/in/" in li.lower() and not li.lower().startswith("http"):
-                    li = "https://" + li                     # « www.linkedin.com/in/… » sans https dans Pipedrive
-                tels = [t.get("value", "") for t in (p.get("phone") or []) if isinstance(t, dict) and re.search(r"\d{6}", str(t.get("value", "")))]
-                out.append({"id": str(p.get("id")), "nom_complet": p.get("name", ""), "fonction": p.get("job_title") or "",
-                            "role": role(p.get("job_title") or ""),
-                            "email": emails[0] if emails else "", "telephone": tels[0] if tels else "",
-                            "linkedin": li if "linkedin.com/in/" in li else "", "statut": "", "detail": ""})
-            pag = (j.get("additional_data") or {}).get("pagination") or {}
-            if not pag.get("more_items_in_collection"):
-                return out
-            debut = pag.get("next_start", debut + 100)
+        if not HS.est_hubspot(societe_id):
+            societe_id = str((await HS.lire_societe(c, societe_id)).get("id") or "")
+        return await HS.contacts_societe(c, societe_id) if societe_id else []
+    except FournisseurEnPanne:
+        raise
     except Exception as e:
-        print(f"[V3 PIPEDRIVE PERSONNES] {org_id}: {e}")
-        return out
+        print(f"[V3 HUBSPOT CONTACTS] {societe_id}: {e}")
+        raise RuntimeError(f"contacts HubSpot illisibles : {e}") from e
 
 
 def _entreprise_actuelle(l: dict) -> tuple:
@@ -757,41 +710,52 @@ def _slug_profil(u: str) -> str:
 
 
 async def personne_ailleurs(c: httpx.AsyncClient, d: dict, r: dict, ressemblance) -> dict:
-    """Le dirigeant est-il déjà dans Pipedrive, rattaché à une AUTRE société ? (une personne Pipedrive n'a qu'une société)"""
-    if not (PIPEDRIVE_KEY and d.get("nom_complet")):
+    """Le dirigeant est-il déjà dans HubSpot, rattaché à une AUTRE société ?"""
+    if not (HS.actif() and d.get("nom_complet")):
         return {}
     try:
-        res = await c.get("https://api.pipedrive.com/v1/persons/search",
-                          params={"term": d["nom_complet"], "fields": "name", "limit": 10, "api_token": PIPEDRIVE_KEY})
-        items = [i.get("item", {}) for i in (res.json().get("data") or {}).get("items", [])]
-        cle_li = await _champ_linkedin_personne(c)
-        for p in items:
-            org = p.get("organization") or {}
-            if ressemblance(d["nom_complet"], p.get("name", "")) < 0.92 or str(org.get("id")) == str(r.get("id")):
+        for x in await HS.contacts_du_nom(c, d["nom_complet"], ressemblance, 0.92):
+            if any(i == str(r.get("id")) for i, _ in x["societes"]):
                 continue
-            if cle_li and d.get("linkedin"):              # homonyme ? on compare les profils LinkedIn quand les deux sont connus
-                fiche = (await c.get(f"https://api.pipedrive.com/v1/persons/{p['id']}",
-                                     params={"api_token": PIPEDRIVE_KEY})).json().get("data") or {}
-                li = _slug_profil(str(fiche.get(cle_li) or ""))
-                if li and li != _slug_profil(d["linkedin"]):
-                    continue
-            return {"id": str(p.get("id")), "org_id": str(org.get("id") or ""), "org_nom": org.get("name") or "sans société"}
+            li = _slug_profil(x["contact"]["linkedin"])     # homonyme ? profils comparés quand les deux sont connus
+            if li and d.get("linkedin") and li != _slug_profil(d["linkedin"]):
+                continue
+            i, nom = x["societes"][0] if x["societes"] else ("", HS.props(x["fiche"]).get("company", ""))
+            return {"id": x["contact"]["id"], "org_id": i, "org_nom": nom or "sans société"}
+    except FournisseurEnPanne:
+        raise
     except Exception as e:
-        print(f"[V3 PIPEDRIVE AILLEURS] {d.get('nom_complet')}: {e}")
+        print(f"[V3 HUBSPOT AILLEURS] {d.get('nom_complet')}: {e}")
     return {}
 
 
-def fiches_pipedrive(r: dict) -> list:
-    """ID Pipedrive de la société + ceux de ses doublons (« Pipedrive (3 fiches, doublons : 15395, 68743) ») :
+def fiches_crm(r: dict) -> list:
+    """ID de la société + ceux de ses doublons (« HubSpot (3 fiches, doublons : 4759…, 4760…) ») :
     les contacts sont souvent rattachés à un doublon."""
     ids = [str(r.get("id") or "")] + re.findall(r"\d+", (re.search(r"doublons : ([\d, ]+)", str(r.get("dans_crm") or "")) or ["", ""])[1])
     return list(dict.fromkeys(i for i in ids if i.isdigit()))
 
 
+async def passer_a_hubspot(c: httpx.AsyncClient, r: dict):
+    """Fiche mémoire d'avant le 22/12 (identifiant de l'ancien CRM) : on lui donne le Record ID HubSpot de la société."""
+    ident = str(r.get("id") or "")
+    if HS.actif() and ident.isdigit() and not HS.est_hubspot(ident):
+        f = await HS.resoudre_societe(c, ident, r.get("siren_crm") or r.get("siren_site") or r.get("siren_nom") or "",
+                                      r.get("domaine") or "", r.get("nom") or "")
+        if f:
+            r["ancien_id"], r["id"] = ident, str(f["id"])
+
+
 async def personnes_fiches(c: httpx.AsyncClient, r: dict) -> list:
+    """Contacts de la société et de ses doublons. Un contact déjà connu de la fiche mémoire sous son ancien identifiant le
+    garde : les décisions, corrections et partis enregistrés sur lui restent attachés."""
+    await passer_a_hubspot(c, r)
+    connus = {str(p.get("id")) for p in r.get("contacts_crm") or []} | {str(k) for k in (r.get("_corrections_li") or {})}
     out, vus = [], set()
-    for oid in fiches_pipedrive(r):
+    for oid in fiches_crm(r):
         for p in await personnes_societe(c, oid):
+            if p.get("ancien_id") and p["ancien_id"] in connus:
+                p["id_hubspot"], p["id"] = p["id"], p["ancien_id"]
             if p["id"] not in vus:
                 vus.add(p["id"])
                 out.append(p | ({"fiche_doublon": oid} if oid != str(r.get("id")) else {}))
@@ -800,17 +764,23 @@ async def personnes_fiches(c: httpx.AsyncClient, r: dict) -> list:
 
 async def controler_contacts_crm(job: dict, cibles: list, pb, c, ressemblance, journal, stop):
     PB_PROFILS = phantoms_du_job(job)[2]                     # Profile Scraper du compte LinkedIn de ce run
-    """Pour chaque société : les contacts Pipedrive sont-ils toujours là ?
+    """Pour chaque société : les contacts HubSpot sont-ils toujours là ?
        présent parmi les dirigeants Sales Navigator → ✅ toujours là
        absent → 🔍 à vérifier ; puis lecture du profil LinkedIn (si connu) → 🚪 probablement parti / ✅ toujours là"""
     avec_crm = [r for r in cibles if str(r.get("id") or "").isdigit()]
     for i, r in enumerate(avec_crm, 1):
         if stop():
             return
-        job["phase"] = f"Pipedrive : contacts déjà connus {i}/{len(avec_crm)}…"
-        r["contacts_crm"] = await personnes_fiches(c, r)
+        job["phase"] = f"HubSpot : contacts déjà connus {i}/{len(avec_crm)}…"
+        try:
+            r["contacts_crm"] = await personnes_fiches(c, r)
+        except FournisseurEnPanne:
+            raise
+        except RuntimeError as e:                    # une fiche illisible n'arrête pas la liste ; signalée, pas confondue avec « aucun contact »
+            journal(f"⚠️ {r.get('nom', '')} : {e} ; ses contacts déjà au CRM n'ont pas été contrôlés")
+            r.setdefault("contacts_crm", [])
         tels_du_fichier(r)
-        for p in r["contacts_crm"]:                  # URL LinkedIn ajoutée à la main dans l'écran admin (absente de Pipedrive)
+        for p in r["contacts_crm"]:                  # URL LinkedIn ajoutée à la main dans l'écran admin (absente de HubSpot)
             if not p["linkedin"] and (r.get("_corrections_li") or {}).get(p["id"]):
                 p["linkedin"] = r["_corrections_li"][p["id"]]
         for p in r["contacts_crm"]:
@@ -821,12 +791,12 @@ async def controler_contacts_crm(job: dict, cibles: list, pb, c, ressemblance, j
                 nom_linkedin(p, d.get("nom_complet"), "Sales Navigator")
                 d["dans_pipedrive"] = d.get("dans_pipedrive") or f"oui (fiche {p['id']})"
                 if p["email"] and not d.get("email"):
-                    d["email"], d["source_email"] = p["email"], "Pipedrive"
+                    d["email"], d["source_email"] = p["email"], "HubSpot"
             elif not r.get("linkedin_id"):           # pas de page LinkedIn : pas de dirigeants auxquels comparer
                 p["statut"], p["detail"] = "", "non contrôlé : page LinkedIn de la société introuvable"
             else:
                 p["statut"], p["detail"] = "à vérifier", "absent des dirigeants Sales Navigator"
-        for d in r.get("dirigeants", []):            # pas chez nous dans Pipedrive : peut-être fiché chez une autre société
+        for d in r.get("dirigeants", []):            # pas chez nous dans HubSpot : peut-être fiché chez une autre société
             if not d.get("dans_pipedrive") and "ailleurs_crm" not in d and not stop():
                 d["ailleurs_crm"] = await personne_ailleurs(c, d, r, ressemblance)
     a_lire = [(r, p) for r in avec_crm for p in r.get("contacts_crm", []) if p["statut"] == "à vérifier" and p["linkedin"]]
@@ -860,11 +830,11 @@ PAS_LU = "profil pas encore lu"
 
 def tels_du_fichier(r: dict) -> int:
     """Numéros de la colonne « Personne - Téléphone » du fichier déposé, rattachés aux contacts CRM de la société :
-    par ID de personne Pipedrive, sinon par le nom. Un numéro déjà connu (Pipedrive) n'est pas remplacé."""
+    par identifiant du contact, sinon par le nom. Un numéro déjà connu (HubSpot) n'est pas remplacé."""
     n = 0
     for t in r.get("tels_crm") or []:
         for p in r.get("contacts_crm") or []:
-            meme = (t.get("id") and str(t["id"]) == str(p.get("id"))) or \
+            meme = (t.get("id") and str(t["id"]) in (str(p.get("id")), p.get("ancien_id"), p.get("id_hubspot"))) or \
                    (not t.get("id") and t.get("nom") and _sans_accents(" ".join(t["nom"].split())) == _sans_accents(" ".join((p.get("nom_complet") or "").split())))
             if meme:
                 if not p.get("telephone"):
@@ -875,7 +845,7 @@ def tels_du_fichier(r: dict) -> int:
 
 
 def fonction_linkedin(p: dict, fonction: str, source: str):
-    """Contact « toujours là » sans poste dans Pipedrive : on reprend celui lu sur LinkedIn (le poste Pipedrive prime)."""
+    """Contact « toujours là » sans poste dans HubSpot : on reprend celui lu sur LinkedIn (le poste HubSpot prime)."""
     f = (fonction or "").strip()
     if f and not (p.get("fonction") or "").strip():
         p["fonction"], p["source_fonction"] = f, source
@@ -884,14 +854,14 @@ def fonction_linkedin(p: dict, fonction: str, source: str):
 
 
 def nom_linkedin(p: dict, nom: str, source: str):
-    """Fiche Pipedrive réduite à un seul mot (« Menard », « Adrien ») : on complète prénom + nom avec ceux de LinkedIn,
+    """Fiche HubSpot réduite à un seul mot (« Menard », « Adrien ») : on complète prénom + nom avec ceux de LinkedIn,
     à condition que ce mot s'y retrouve (sinon ce n'est sans doute pas la même personne)."""
     n, actuel = " ".join((nom or "").split()), " ".join((p.get("nom_complet") or "").split())
     if len(n.split()) < 2 or len(actuel.split()) >= 2:
         return
     if actuel and _sans_accents(actuel) not in _sans_accents(n).replace("-", " ").split() + [_sans_accents(n)]:
         return
-    p["nom_pipedrive"], p["nom_complet"], p["source_nom"] = actuel, n, source
+    p["nom_crm"], p["nom_complet"], p["source_nom"] = actuel, n, source
 
 
 def profil_a_lire(p: dict) -> bool:
@@ -1054,7 +1024,7 @@ def pourquoi_pas_de_contact(r: dict, job: dict) -> str:
         return "choix de lancement sans dirigeants"
     if ds:
         if all(d.get("dans_pipedrive") for d in ds):
-            return f"{len(ds)} dirigeant(s) trouvé(s), tous déjà dans Pipedrive"
+            return f"{len(ds)} dirigeant(s) trouvé(s), tous déjà dans HubSpot"
         if perim == "dirigeants":
             return f"{len(ds)} dirigeant(s) trouvé(s), pas de recherche d'e-mail (choix de lancement)"
         return f"{len(ds)} dirigeant(s) trouvé(s), aucun e-mail (ni Kaspr ni Fullenrich, ou adresse refusée par Captain Verify)"
@@ -1469,15 +1439,18 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
                 if autres:
                     d["autres_societes"] = autres
 
-        # 4b. contacts déjà dans Pipedrive : toujours dans la société ?
-        # toutes les sociétés avec une fiche Pipedrive, même sans page LinkedIn (sinon « aucun contact » à tort, 26/10)
+        # 4b. contacts déjà dans HubSpot : toujours dans la société ?
+        # toutes les sociétés avec une fiche HubSpot, même sans page LinkedIn (sinon « aucun contact » à tort, 26/10)
         avec_fiche = cibles + [r for r in res if r not in cibles and str(r.get("id") or "").isdigit()]
-        if PIPEDRIVE_KEY and avec_fiche and not stop():
+        if not HS.actif():
+            journal("⚠️ HubSpot n'est pas branché (HUBSPOT_TOKEN absent de Render) : impossible de savoir qui est déjà au CRM, "
+                    "tous les dirigeants sont traités comme nouveaux")
+        if HS.actif() and avec_fiche and not stop():
             await controler_contacts_crm(job, avec_fiche, pb, c, ressemblance, journal, stop)
-            for r in avec_fiche:                         # format des e-mails : appris sur les contacts Pipedrive de la société
+            for r in avec_fiche:                         # format des e-mails : appris sur les contacts HubSpot de la société
                 for p in r.get("contacts_crm", []):
                     if p.get("email"):
-                        FE.apprendre_nom_complet(p["email"], p.get("nom_complet", ""), "Pipedrive")
+                        FE.apprendre_nom_complet(p["email"], p.get("nom_complet", ""), "HubSpot")
         if stop():
             return
         if perim == "dirigeants":
@@ -1492,21 +1465,21 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
             for d in [d for d in ds if d.get("role")][:EMAILS_MAX]:
                 a_faire.append((r, d))
 
-        # 5a. déjà dans Pipedrive ? alors ni Kaspr ni Fullenrich (on reprend l'e-mail de la fiche s'il existe)
-        if PIPEDRIVE_KEY:
+        # 5a. déjà dans HubSpot ? alors ni Kaspr ni Fullenrich (on reprend l'e-mail de la fiche s'il existe)
+        if HS.actif():
             for i, (r, d) in enumerate(a_faire, 1):
                 if stop():
                     return
                 if d.get("dans_pipedrive"):                 # déjà rapproché par l'étape 4b
                     continue
-                job["phase"] = f"Pipedrive : dirigeants déjà connus ? {i}/{len(a_faire)}…"
-                p = await personne_pipedrive(c, d["nom_complet"], r, ressemblance)
+                job["phase"] = f"HubSpot : dirigeants déjà connus ? {i}/{len(a_faire)}…"
+                p = await personne_crm(c, d["nom_complet"], r, ressemblance)
                 if p:
                     d["dans_pipedrive"] = f"oui (fiche {p['id']})"
-                    d["email"], d["source_email"] = p["email"], ("Pipedrive" if p["email"] else "")
+                    d["email"], d["source_email"] = p["email"], ("HubSpot" if p["email"] else "")
         for _, d in a_faire:
-            if d.get("source_email") == "Pipedrive":
-                FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "Pipedrive")
+            if d.get("source_email") == "HubSpot":
+                FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "HubSpot")
         a_enrichir = [(r, d) for r, d in a_faire if not d["dans_pipedrive"]]
 
         # 5a'. format déduit (07/12) : domaine au format FIABLE → adresse déduite, vérifiée par Captain Verify.
@@ -1553,11 +1526,11 @@ async def etapes_linkedin(job: dict, ressemblance, domaine):
                 if d.get("source_email") == "Fullenrich":
                     FE.apprendre(d["email"], d.get("prenom", ""), d.get("nom", ""), "Fullenrich")
         job["stats_email"] = {
-            "deja_pipedrive": sum(1 for _, d in a_faire if d["dans_pipedrive"]),
+            "deja_crm": sum(1 for _, d in a_faire if d["dans_pipedrive"]),
             "format": sum(1 for _, d in a_faire if d["source_email"] == "Format"),
             "kaspr": sum(1 for _, d in a_faire if d["source_email"] == "Kaspr"),
             "fullenrich": sum(1 for _, d in a_faire if d["source_email"] == "Fullenrich")}
-        journal(f"e-mails : {job['stats_email']['deja_pipedrive']} dirigeants déjà dans Pipedrive (non enrichis), "
+        journal(f"e-mails : {job['stats_email']['deja_crm']} dirigeants déjà dans HubSpot (non enrichis), "
                 f"{job['stats_email']['format']} déduits du format (vérifiés, {job['stats_email']['format']} appels Kaspr évités), "
                 f"{job['stats_email']['kaspr']} trouvés par Kaspr, {job['stats_email']['fullenrich']} par Fullenrich")
         FE.enregistrer_plus_tard(journal)

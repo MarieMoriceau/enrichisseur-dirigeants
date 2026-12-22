@@ -164,6 +164,7 @@ def test_apercu_complet_et_csv(monkeypatch):
     import v3_export as EXP
     monkeypatch.setattr(EXP, "_donnees", donnees)
     monkeypatch.setattr(H, "operations", lambda t, j: (ops, 0))
+    monkeypatch.setattr(H, "operations_fiches", lambda t, j, a: ([], [], 0, 0))      # sociétés et contacts : test_envoi_fiches
     asyncio.run(H._faire_apercu())
     v = H.ETAT["apercu"]["vue"]
     assert len(v["detail"]) == H.ESSAI and len(H.ETAT["apercu"]["lignes"]) == 60 and v["societes"] == {"trouvée": 60}

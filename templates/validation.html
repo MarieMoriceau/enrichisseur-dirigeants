@@ -160,37 +160,17 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{ou
     <span class="msg" id="xMsg"></span>
   </div>
 </div>
-<div class="card export" id="envoiPd">
-  <div><b>Envoyer dans Pipedrive</b> <span class="msg">écrit directement dans Pipedrive tout ce qui est validé (sociétés, contacts ; les partis vont dans HubSpot, encart suivant). On regarde d'abord l'aperçu, puis on envoie les 50 premières opérations, puis le reste. Les suppressions sont confirmées à part.</span></div>
-  <div class="actions" style="margin-top:8px">
-    <button class="btn primary" id="epApercu" type="button">Préparer l'aperçu</button>
-    <button class="btn ghost" id="epEssai" type="button" hidden>Envoyer les 50 premières</button>
-    <button class="btn ghost" id="epTout" type="button" hidden>Envoyer tout le reste</button>
-    <button class="btn ghost" id="epSuppr" type="button" hidden>Supprimer…</button>
-    <span class="msg" id="epMsg"></span>
-  </div>
-  <div id="epVue"></div>
-</div>
 <div class="card export" id="envoiHs">
-  <div><b>Envoyer les partis dans HubSpot</b> <span class="msg">contacts marqués partis (retirés de leur société) et partis retrouvés (nouvelle société, poste, nouvel e-mail), y compris ceux déjà traités avant. Aperçu, puis les 50 premiers, puis le reste.</span></div>
+  <div><b>Envoyer dans HubSpot</b> <span class="msg">écrit directement dans HubSpot tout ce qui est validé : sociétés, contacts, partis. On regarde d'abord l'aperçu (seulement ce qui change), puis on envoie les 50 premières opérations, puis le reste. L'outil ne supprime rien : les fiches à supprimer sont marquées « A supprimer » dans HubSpot, à part.</span></div>
   <div class="actions" style="margin-top:8px">
     <button class="btn primary" id="ehApercu" type="button">Préparer l'aperçu</button>
-    <button class="btn ghost" id="ehEssai" type="button" hidden>Envoyer les 50 premiers</button>
+    <button class="btn ghost" id="ehEssai" type="button" hidden>Envoyer les 50 premières</button>
     <button class="btn ghost" id="ehTout" type="button" hidden>Envoyer tout le reste</button>
+    <button class="btn ghost" id="ehSuppr" type="button" hidden>Marquer « A supprimer »…</button>
     <a class="btn ghost" id="ehCsv" href="/v3/validation/api/hubspot/apercu.csv" hidden>Télécharger l'aperçu complet (CSV)</a>
     <span class="msg" id="ehMsg"></span>
   </div>
   <div id="ehVue"></div>
-</div>
-<div class="card export" id="exportPd">
-  <div><b>Export Pipedrive</b> <span class="msg">les mêmes données au format d'import Pipedrive (mise à jour par l'ID Pipedrive) ; un onglet à importer à la fois, dans l'ordre du Lisez-moi</span></div>
-  <div class="actions" style="margin-top:8px">
-    <button class="btn primary" id="xpMail">Envoyer l'export par mail</button>
-    <a class="btn ghost" href="/v3/validation/api/export-pipedrive">Télécharger l'Excel</a>
-    <select id="xpOnglet" aria-label="Onglet à télécharger"></select>
-    <button class="btn ghost" id="xpUn">Un onglet</button>
-    <span class="msg" id="xpMsg"></span>
-  </div>
 </div>
 <div class="card export partis" id="partis">
   <div class="ligne-partis"><b>Contacts partis</b>
@@ -234,8 +214,8 @@ if (NEGO) {
   ["#export", "#envoiPd", "#envoiHs", "#exportPd", "#partis", "#qui", "#relCorr", "#profils"].forEach(id => { const e = $id(id); if (e) e.hidden = true; });
   document.title = "Validation de mes sociétés";
   $id("h1").textContent = "Validation de mes sociétés" + (MOI ? " · " + MOI : "");
-  $id("#sousTitre").innerHTML = `Vos sociétés seulement. Pour chacune : l'adresse, le SIREN, la page LinkedIn, les contacts déjà dans Pipedrive, puis les nouveaux contacts. `
-    + `Ce que vous validez part dans Pipedrive au prochain envoi. `
+  $id("#sousTitre").innerHTML = `Vos sociétés seulement. Pour chacune : l'adresse, le SIREN, la page LinkedIn, les contacts déjà dans HubSpot, puis les nouveaux contacts. `
+    + `Ce que vous validez part dans HubSpot au prochain envoi. `
     + `<a href="/">Accueil</a> · <a href="/v3/lancer">Lancer</a> · <a href="/v3/deconnexion">Se déconnecter</a>`;
 }
 function $id(s) { return document.querySelector(s); }
@@ -492,7 +472,7 @@ function lierSite() {
       const soc = SOC.find(x => x.page.replace(/-/g, "") === courant.replace(/-/g, ""));
       if (soc) soc.domaine = r.domaine;
       await ouvrir(courant);
-      message(r.sans_site ? "Noté : pas de site. Il sera vidé dans Pipedrive au prochain envoi."
+      message(r.sans_site ? "Noté : pas de site. Il sera vidé dans HubSpot au prochain envoi."
             : corps.retirer ? "Correction retirée : on revient au site trouvé par l'outil." : `Site enregistré : ${r.domaine}.`);
     } catch (e) { $("#msgSite").className = "msg err"; $("#msgSite").textContent = e.message; }
   };
@@ -586,7 +566,7 @@ function ecranSociete() {
         <div id="panSite" hidden>
           <input type="text" id="nouveauSite" value="${esc(siteDe(info))}" placeholder="exemple.fr" aria-label="Site internet de la société" style="margin:6px 0">
           <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" id="okSite" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
-          ${info.sans_site ? "" : `<button class="btn ghost" id="pasSite" type="button" style="padding:6px 10px;font-size:15px" title="Le site affiché n'est pas le bon et la société n'en a pas : il sera vidé dans Pipedrive">Pas de site</button>`}
+          ${info.sans_site ? "" : `<button class="btn ghost" id="pasSite" type="button" style="padding:6px 10px;font-size:15px" title="Le site affiché n'est pas le bon et la société n'en a pas : il sera vidé dans HubSpot">Pas de site</button>`}
           ${info.site_corrige && info.site_corrige.par ? `<button class="btn ghost" id="razSite" type="button" style="padding:6px 10px;font-size:15px">Retirer la correction</button>` : ""}
           <button class="btn ghost" id="annSite" type="button" style="padding:6px 10px;font-size:15px">Annuler</button></div>
           <p class="msg" id="msgSite"></p>
@@ -627,7 +607,7 @@ function ecranSociete() {
         </div>
         <p class="msg" id="msgFlex"></p></div>
     </div>
-    <div id="blocDoublons"><p class="msg">Recherche des doublons dans Pipedrive…</p></div>
+    <div id="blocDoublons"><p class="msg">Recherche des doublons dans HubSpot…</p></div>
     <div class="actions">
       <button class="btn primary" id="okSoc">Valider la société</button>
       <button class="btn ghost" id="koSoc">Écarter…</button>
@@ -637,7 +617,7 @@ function ecranSociete() {
     </div>
     <div class="ecart" id="panEcart" hidden>
       <h3>Écarter cette société</h3>
-      <p class="note">La société sera <b>à supprimer de la base</b> : listée dans l'onglet « À supprimer » de l'export (Pipedrive aujourd'hui, HubSpot demain). Pour un nom ou un SIREN faux, ne l'écartez pas : corrigez-le puis « Relancer cette société ».</p>
+      <p class="note">La société sera <b>à supprimer de la base</b> : listée dans l'onglet « À supprimer » de l'export, et marquée « A supprimer » dans HubSpot après votre confirmation. Pour un nom ou un SIREN faux, ne l'écartez pas : corrigez-le puis « Relancer cette société ».</p>
       <div class="motifs">${MOTIFS.map(m => `<label><input type="checkbox" value="${esc(m)}" ${alertes.some(a => a[0] === m) || (info.motif_ecart || "").includes(m) ? "checked" : ""}> ${esc(m)}</label>`).join("")}</div>
       <input type="text" id="repreneur" value="${esc(info.repreneur || "")}" placeholder="Repreneur ou nouveau nom (ex. BDO Advisory, act legal France)" aria-label="Repreneur ou nouveau nom" ${(info.motif_ecart || "").includes(MOTIF_RACHAT) ? "" : "hidden"} style="margin-bottom:8px">
       <input type="text" id="motifLibre" placeholder="Autre précision (facultatif)" aria-label="Autre précision">
@@ -858,7 +838,11 @@ function ecranSociete() {
   $("#raz") && ($("#raz").onclick = () => envoyerSociete({statut: "À valider"}, "societe"));
 }
 
-// « Base quali » : valeur du CRM (lue en direct dans Pipedrive), modifiable ; la valeur retenue part dans l'export HubSpot
+// Lien vers la fiche HubSpot (0-2 = société, 0-1 = contact) ; les identifiants courts viennent de l'ancien CRM : sans lien
+function ficheCrm(i, genre) {
+  return /^\d{9,}$/.test(String(i || "")) ? `<a href="https://app.hubspot.com/contacts/148319060/record/${genre}/${esc(i)}" target="_blank" rel="noopener">${esc(i)} ↗</a>` : `n° ${esc(i)} (ancien CRM)`;
+}
+// « Base quali » : valeur du CRM (lue en direct dans HubSpot), modifiable ; la valeur retenue part dans l'export HubSpot
 async function chargerQuali(page) {
   let q;
   try { q = await api("/v3/validation/api/base-quali/" + page); }
@@ -871,10 +855,10 @@ async function chargerQuali(page) {
     ? `<select id="valQuali" aria-label="Base quali"><option value="">—</option>${opts.map(o => `<option ${o === val ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
     : `<input type="text" id="valQuali" value="${esc(val)}" placeholder="vide dans le CRM" aria-label="Base quali">`;
   const note = q.retenue && q.retenue !== q.crm ? `modifiée ici · CRM : ${esc(q.crm || "vide")}`
-    : q.id_pipedrive ? `fiche Pipedrive ${esc(q.id_pipedrive)}` : "pas de fiche CRM connue";
+    : q.id_crm ? `fiche ${ficheCrm(q.id_crm, "0-2")}` : "pas de fiche CRM connue";
   c.innerHTML = `<span>Base quali</span><div style="margin:6px 0">${champ}</div>
     <button class="btn ghost" id="okQuali" type="button" style="padding:6px 10px;font-size:15px">Enregistrer</button>
-    <p class="msg" id="msgQuali">${note}${q.champ_trouve === false && q.id_pipedrive ? " · champ « Base quali » introuvable dans Pipedrive" : ""}</p>`;
+    <p class="msg" id="msgQuali">${note}</p>`;
   $("#okQuali").onclick = async () => {
     $("#okQuali").disabled = true;
     try {
@@ -884,35 +868,35 @@ async function chargerQuali(page) {
     $("#okQuali").disabled = false;
   };
 }
-// Doublons dans Pipedrive : organisations du même nom avec un autre ID (01/12). Fusion = irréversible, confirmée à part.
+// Doublons dans HubSpot : organisations du même nom avec un autre ID (01/12). Fusion = irréversible, confirmée à part.
 async function chargerDoublons(page) {
   const bloc = () => courant === page ? $("#blocDoublons") : null;
   let q;
   try { q = await api("/v3/validation/api/doublons/" + page); }
-  catch (e) { if (bloc()) bloc().innerHTML = `<p class="msg err">Doublons Pipedrive : ${esc(e.message)}</p>`; return; }
+  catch (e) { if (bloc()) bloc().innerHTML = `<p class="msg err">Doublons HubSpot : ${esc(e.message)}</p>`; return; }
   if (!bloc()) return;
   const faites = (q.decisions || []).filter(x => x.action === "fusionné");
   const hist = faites.map(x => `fusionné le ${esc((x.le || "").slice(0, 10))} : ${x.fusionnes.map(i => esc((x.noms || {})[i] || "") + " (" + esc(i) + ")").join(", ")} → fiche ${esc(x.garde)}`).join("<br>");
   if ((q.fiches || []).length < 2) {
-    bloc().innerHTML = `<h3>Doublons dans Pipedrive</h3><p class="msg">${q.fiches && q.fiches.length ? "aucune autre fiche du même nom" : "aucune fiche Pipedrive de ce nom"}${hist ? "<br>" + hist : ""}</p>`;
+    bloc().innerHTML = `<h3>Doublons dans HubSpot</h3><p class="msg">${q.fiches && q.fiches.length ? "aucune autre fiche du même nom" : "aucune fiche HubSpot de ce nom"}${hist ? "<br>" + hist : ""}</p>`;
     return;
   }
-  const lien = i => `<a href="https://equationsie.pipedrive.com/organization/${esc(i)}" target="_blank" rel="noopener">${esc(i)} ↗</a>`;
+  const lien = i => ficheCrm(i, "0-2");
   const liens = l => (l || []).map(u => `<a href="${esc(/^https?:/.test(u) ? u : "https://" + u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`).join("<br>") || "—";
   const garde = q.id_connu && q.fiches.some(f => f.id === q.id_connu) ? q.id_connu : q.fiches[0].id;
   const pas = new Set(q.pas_doublons || []);
   // Toutes les autres fiches notées « pas un doublon » : une ligne repliée au lieu du tableau (02/12)
   const autres = q.fiches.filter(f => f.id !== garde);
   if (autres.length && autres.every(f => pas.has(f.id)) && !bloc().dataset.revoir) {
-    bloc().innerHTML = `<h3>Doublons dans Pipedrive</h3><p class="msg">✔ ${autres.map(f => esc(f.nom) + " (" + lien(f.id) + ")").join(", ")} : noté${autres.length > 1 ? "es" : "e"} « pas un doublon ».
+    bloc().innerHTML = `<h3>Doublons dans HubSpot</h3><p class="msg">✔ ${autres.map(f => esc(f.nom) + " (" + lien(f.id) + ")").join(", ")} : noté${autres.length > 1 ? "es" : "e"} « pas un doublon ».
       <a href="#" id="dRevoir">revoir</a>${hist ? "<br>" + hist : ""}</p>`;
     $("#dRevoir").onclick = ev => { ev.preventDefault(); bloc().dataset.revoir = "1"; chargerDoublons(page); };
     return;
   }
   delete bloc().dataset.revoir;
-  bloc().innerHTML = `<h3>Doublons dans Pipedrive <span class="pill warn">${q.fiches.length} fiches</span></h3>
-    <p class="note">Même nom, ID différents. Cochez la fiche à <b>garder</b> et celles à <b>fusionner</b> dedans : leurs personnes, affaires, notes et activités passent sur la fiche gardée ; en cas de conflit sur un champ, la fiche gardée l'emporte. La fusion est faite tout de suite dans Pipedrive et ne se défait pas.</p>
-    <div class="tab-wrap"><table><thead><tr><th>Garder</th><th>Fusionner</th><th>Fiche</th><th>Adresse</th><th>Site</th><th>LinkedIn</th><th>Dirigeants dans Pipedrive</th><th>Autres infos</th></tr></thead><tbody>
+  bloc().innerHTML = `<h3>Doublons dans HubSpot <span class="pill warn">${q.fiches.length} fiches</span></h3>
+    <p class="note">Même nom, ID différents. Cochez la fiche à <b>garder</b> et celles à <b>fusionner</b> dedans : leurs contacts, transactions, notes et activités passent sur la fiche gardée ; en cas de conflit sur un champ, la fiche gardée l'emporte. La fusion est faite tout de suite dans HubSpot et ne se défait pas.</p>
+    <div class="tab-wrap"><table><thead><tr><th>Garder</th><th>Fusionner</th><th>Fiche</th><th>Adresse</th><th>Site</th><th>LinkedIn</th><th>Dirigeants dans HubSpot</th><th>Autres infos</th></tr></thead><tbody>
     ${q.fiches.map(f => `<tr${pas.has(f.id) ? ' style="opacity:.6"' : ""}>
       <td><input type="radio" name="dGarde" value="${esc(f.id)}" ${f.id === garde ? "checked" : ""} aria-label="Garder ${esc(f.nom)}"></td>
       <td><input type="checkbox" class="dFus" value="${esc(f.id)}" ${f.id === garde ? "disabled" : ""} aria-label="Fusionner ${esc(f.nom)}"></td>
@@ -933,7 +917,7 @@ async function chargerDoublons(page) {
   $("#dFusionner").onclick = async () => {
     const g = (b.querySelector('input[name="dGarde"]:checked') || {}).value, f = coches();
     if (!g || !f.length) { msg("Cochez la fiche à garder et au moins une fiche à fusionner.", true); return; }
-    if (!confirm(`Fusionner dans Pipedrive :\n${f.map(i => "  " + nom(i) + " (" + i + ")").join("\n")}\ndans la fiche gardée ${nom(g)} (${g}) ?\n\nLes fiches fusionnées disparaissent. C'est irréversible.`)) return;
+    if (!confirm(`Fusionner dans HubSpot :\n${f.map(i => "  " + nom(i) + " (" + i + ")").join("\n")}\ndans la fiche gardée ${nom(g)} (${g}) ?\n\nLes fiches fusionnées disparaissent. C'est irréversible.`)) return;
     $("#dFusionner").disabled = true; msg("Fusion en cours…");
     try { const r = await api("/v3/validation/api/doublons/" + page, {action: "fusionner", garder: g, fusionner: f, confirmer: true});
           msg(`Fusionné : ${r.decision.fusionnes.length} fiche(s) dans ${g}${r.decision.erreurs ? " · échecs : " + r.decision.erreurs.join(" ; ") : ""}`); chargerDoublons(page); }
@@ -982,14 +966,14 @@ function selectRole(x, roles) {
 function lienLi(url, nom, societe) {
   if (url) return `<a class="lien-li" href="${esc(url)}" target="_blank" rel="noopener">ouvrir ↗</a>`;
   const q = encodeURIComponent([nom, societe].filter(Boolean).join(" "));
-  return `<a class="lien-li" href="https://www.linkedin.com/search/results/people/?keywords=${q}" target="_blank" rel="noopener" title="Profil absent de Pipedrive : recherche sur LinkedIn">chercher ↗</a>`;
+  return `<a class="lien-li" href="https://www.linkedin.com/search/results/people/?keywords=${q}" target="_blank" rel="noopener" title="Profil absent de HubSpot : recherche sur LinkedIn">chercher ↗</a>`;
 }
 function ligneSaisie(x, i, roles, finDeLigne, societe) {
   const cls = x.etat === "prêt pour HubSpot" ? "pret" : x.etat === "écarté" ? "ecarte" : "";
   return `<tr id="l${i}" class="${cls}">
     <td><input type="checkbox" class="sel" data-sel="${i}" aria-label="Sélectionner ${esc(x.nom_complet)}"><b>${esc(x.nom_complet)}</b>${lienLi(x.linkedin, x.nom_complet, (info && info.nom) || "")}
       <div style="margin-top:4px">${champ(x, "linkedin")}</div>
-      ${x.ailleurs && x.ailleurs.id ? `<small>Déjà dans Pipedrive chez <b>${esc(x.ailleurs.org_nom)}</b> (fiche ${esc(x.ailleurs.id)})</small>` : ""}
+      ${x.ailleurs && x.ailleurs.id ? `<small>Déjà dans HubSpot chez <b>${esc(x.ailleurs.org_nom)}</b> (fiche ${ficheCrm(x.ailleurs.id, "0-1")})</small>` : ""}
       ${x.autres_societes && x.autres_societes.length ? `<small>Aussi dirigeant de : ${esc(x.autres_societes.join(", "))}</small>` : ""}
       ${x.lieu ? `<small>${esc(x.lieu)}</small>` : ""}</td>
     <td>${champ(x, "fonction")}</td>
@@ -1087,25 +1071,25 @@ function ecranContacts() {
     <p class="note">Adresse retenue : <b>${esc(info.adresse_retenue)}</b>${info.source_retenue ? " (" + esc(info.source_retenue) + ")" : ""}</p>
     ${sansContacts ? `<p class="note">Société traitée en « ${esc(info.perimetre)} » : pas de recherche de contacts. Relancez-la en « Tout » pour les avoir.</p>` : ""}
     <h3>Contacts déjà au CRM <span class="pill">${crm.length}</span></h3>
-    ${crm.length ? `<p class="legende"><i></i>case corrigée à la main (remplace la valeur de Pipedrive)</p>
+    ${crm.length ? `<p class="legende"><i></i>case corrigée à la main (remplace la valeur de HubSpot)</p>
       <div class="tab-wrap"><table class="saisie"><thead><tr><th>Contact et LinkedIn</th><th>Fonction</th><th>Rôle</th><th>E-mail</th><th>Téléphone</th><th>Contrôle et décision</th></tr></thead><tbody>
       ${crm.map((x, i) => `<tr class="${x.statut === "probablement parti" ? "parti" : ""}">
         <td><b>${esc(x.nom_complet)}</b>${lienLi(val(x, "linkedin"), x.nom_complet, (info && info.nom) || "")}
-          <div style="margin-top:4px">${inp(x, i, "linkedin", "https://www.linkedin.com/in/…", "url")}</div><small>${x.source_nom ? `nom complété avec LinkedIn (${esc(x.source_nom)}) : « ${esc(x.nom_pipedrive || "vide")} » dans Pipedrive<br>` : ""}fiche Pipedrive ${esc(x.id)}${x.fiche_doublon ? " (rattachée au doublon " + esc(x.fiche_doublon) + ")" : ""}</small></td>
-        <td>${inp(x, i, "fonction", "Fonction", "text")}${x.source_fonction && !(avant[String(x.id)] || {}).fonction ? `<small>reprise de LinkedIn (${esc(x.source_fonction)}), absente de Pipedrive</small>` : ""}</td>
+          <div style="margin-top:4px">${inp(x, i, "linkedin", "https://www.linkedin.com/in/…", "url")}</div><small>${x.source_nom ? `nom complété avec LinkedIn (${esc(x.source_nom)}) : « ${esc(x.nom_crm || x.nom_pipedrive || "vide")} » dans HubSpot<br>` : ""}fiche ${ficheCrm(x.id_hubspot || x.id, "0-1")}${x.fiche_doublon ? " (rattachée au doublon " + esc(x.fiche_doublon) + ")" : ""}</small></td>
+        <td>${inp(x, i, "fonction", "Fonction", "text")}${x.source_fonction && !(avant[String(x.id)] || {}).fonction ? `<small>reprise de LinkedIn (${esc(x.source_fonction)}), absente de HubSpot</small>` : ""}</td>
         <td>${roleC(x, i)}</td>
         <td>${inp(x, i, "email", "prenom.nom@societe.fr", "email")}</td>
         <td>${inp(x, i, "telephone", "06 12 34 56 78", "tel")}${x.source_tel && !(avant[String(x.id)] || {}).telephone ? `<small>${esc(x.source_tel)}</small>` : ""}</td>
         <td>${pillC(x.statut)}<small>${esc(x.detail || "")}</small>
           <div style="margin-top:6px"><select class="edit" data-c="${i}" aria-label="Décision pour ${esc(x.nom_complet)}">${choix(["garder","marquer parti","à supprimer","à revoir"], defC(x))}</select></div></td></tr>`).join("")}</tbody></table></div>`
-      : `<p class="msg">${sansContacts ? "" : !("contacts_crm" in d) && d.id ? "Contacts Pipedrive pas encore lus pour cette société (fiche " + esc(d.id) + ") : relancez le rattrapage des contacts CRM." : "Aucun contact Pipedrive rattaché à cette société."}</p>`}
-    ${ailleurs.length ? `<h3>Déjà dans Pipedrive chez une autre société <span class="pill">${ailleurs.length}</span></h3>
+      : `<p class="msg">${sansContacts ? "" : !("contacts_crm" in d) && d.id ? "Contacts HubSpot pas encore lus pour cette société (fiche " + ficheCrm(d.id, "0-2") + ") : relancez le rattrapage des contacts CRM." : "Aucun contact HubSpot rattaché à cette société."}</p>`}
+    ${ailleurs.length ? `<h3>Déjà dans HubSpot chez une autre société <span class="pill">${ailleurs.length}</span></h3>
       <p class="msg" style="margin:0 0 8px">Trouvés dirigeants ici, mais fichés ailleurs. Le négo dit s'il faut l'ajouter ; vous décidez s'il change de société ou appartient aux deux.</p>
       <div class="tab-wrap"><table><thead><tr><th>Décision</th><th>Contact</th><th>Fiché chez</th><th>Négos</th></tr></thead><tbody>
       ${ailleurs.map((x, i) => `<tr>
         <td><select class="edit" data-a="${i}" aria-label="Décision pour ${esc(x.nom_complet)}">${choix(["à décider","changer de société","deux sociétés"], avantA[String(x.ailleurs.id)] || "à décider")}</select></td>
         <td>${esc(x.nom_complet)} ${lienLi(x.linkedin, x.nom_complet, info.nom)}<small>${esc(x.fonction)} chez ${esc(info.nom)}</small></td>
-        <td>${esc(x.ailleurs.org_nom)}<small>fiche ${esc(x.ailleurs.id)}</small></td>
+        <td>${esc(x.ailleurs.org_nom)}<small>fiche ${ficheCrm(x.ailleurs.id, "0-1")}</small></td>
         <td><span class="pill ${x.etat === "prêt pour HubSpot" ? "ok" : x.etat === "écarté" ? "ko" : ""}">${esc(x.etat === "prêt pour HubSpot" ? "à ajouter" : x.etat)}</span></td></tr>`).join("")}
       </tbody></table></div>` : ""}
     <div class="actions">
@@ -1147,7 +1131,6 @@ let xTimer = null;
 async function suivreExport() {
   clearTimeout(xTimer);
   let e; try { e = await api("/v3/validation/api/export/etat"); } catch (er) { return; }
-  suivrePipedrive(e);
   if (e.actif) {
     $("#xMsg").className = "msg";
     $("#xMsg").textContent = `Préparation en cours : ${e.total ? e.fait + " / " + e.total + " sociétés lues" : "démarrage"}${e.phase === "envoi du mail" ? ", envoi du mail" : ""}…`;
@@ -1162,86 +1145,48 @@ async function suivreExport() {
       + ((r.sautees || []).length ? ` Fiches illisibles, absentes du fichier : ${r.sautees.join(", ")}.` : "");
   }
 }
-// Envoi direct dans Pipedrive (01/12) : aperçu (tâche de fond) → 50 premières → reste ; suppressions confirmées à part
-const TYPES_PD = {org_maj: "organisations mises à jour", org_creer: "organisations créées", pers_creer: "personnes créées",
-  pers_maj: "personnes mises à jour", pers_detacher: "personnes parties détachées", parti_maj: "partis rattachés à leur nouvelle société",
-  pers_supprimer: "personnes supprimées", org_supprimer: "organisations supprimées"};
-let epMinuteur = null, epEssaiFait = false;
-function epMessage(t, err) { $("#epMsg").className = "msg" + (err ? " err" : ""); $("#epMsg").textContent = t; }
-function epDessiner(v) {
-  const liste = o => Object.entries(o || {}).map(([k, x]) => `<b>${esc(k)}</b> : ${esc(String(x ?? ""))}`).join("<br>") || "—";
-  $("#epVue").innerHTML = !v ? "" : `
-    <p class="note"><b>${v.operations}</b> opération(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_PD[k] || k}`).join(", ") || "aucune"}.
-      ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyée(s) à l'identique, laissées de côté.` : ""}
-      ${v.champs_absents.length ? `<br>Champs introuvables dans Pipedrive, non remplis : ${esc(v.champs_absents.join(", "))}.` : ""}
-      ${v.suppressions.length ? `<br><b>${v.suppressions.length} suppression(s)</b> en attente, à confirmer à part.` : ""}</p>
-    ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premières : ce qui change dans Pipedrive</summary>
-    <div class="tab-wrap"><table><thead><tr><th>Fiche</th><th>Aujourd'hui dans Pipedrive</th><th>Après l'envoi</th></tr></thead><tbody>
-    ${v.detail.map(d => `<tr><td><b>${esc(d.libelle)}</b><br><small>${esc(TYPES_PD[d.type] || d.type)}</small>${d.notes.length ? `<br><small class="err">${esc(d.notes.join(" ; "))}</small>` : ""}</td>
-      <td><small>${liste(d.avant)}</small></td><td><small>${liste(d.apres)}</small></td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
-  $("#epEssai").hidden = !v || !v.operations || epEssaiFait;
-  $("#epTout").hidden = !v || !v.operations || !epEssaiFait;
-  $("#epSuppr").hidden = !v || !v.suppressions.length;
-  $("#epSuppr").onclick = async () => {
-    if (!confirm(`Supprimer dans Pipedrive :\n${v.suppressions.map(s => "  " + s.libelle).join("\n")}\n\nElles passent dans la corbeille Pipedrive (récupérables 30 jours).`)) return;
-    lancerEnvoi({lot: "suppressions", confirmer: true});
-  };
-}
-async function epSuivre() {
-  let e; try { e = await api("/v3/validation/api/pipedrive/etat"); } catch (er) { return; }
-  if (e.actif) {
-    epMessage(e.total ? `${e.phase} : ${e.fait} / ${e.total}…` : `${e.phase}…`);
-    ["#epApercu", "#epEssai", "#epTout", "#epSuppr"].forEach(b => $(b).disabled = true);
-    epMinuteur = setTimeout(epSuivre, 4000); return;
-  }
-  ["#epApercu", "#epEssai", "#epTout", "#epSuppr"].forEach(b => $(b).disabled = false);
-  epEssaiFait = !!e.essai_fait;
-  if (e.erreurs.length) epMessage(`${e.phase} · ${e.erreurs.length} erreur(s) : ${e.erreurs.slice(0, 5).join(" ; ")}`, true);
-  else if (e.fin) epMessage(`Envoi terminé : ${e.fait} opération(s). Préparez un nouvel aperçu pour la suite.`);
-  else if (e.apercu) epMessage("Aperçu prêt : vérifiez le tableau avant d'envoyer.");
-  epDessiner(e.apercu);
-}
-async function lancerEnvoi(corps) {
-  try { await api("/v3/validation/api/pipedrive/envoyer", corps); if (corps.lot === "essai") epEssaiFait = true; epSuivre(); }
-  catch (e) { epMessage(e.message, true); }
-}
-$("#epApercu").onclick = async () => {
-  try { await api("/v3/validation/api/pipedrive/apercu", {}); epMessage("Aperçu en préparation (quelques minutes)…"); epSuivre(); }
-  catch (e) { epMessage(e.message, true); }
-};
-$("#epEssai").onclick = () => confirm("Envoyer dans Pipedrive les 50 premières opérations montrées dans le tableau ?") && lancerEnvoi({lot: "essai"});
-$("#epTout").onclick = () => confirm("Envoyer dans Pipedrive toutes les opérations de l'aperçu ?") && lancerEnvoi({lot: "tout"});
-if (!NEGO) epSuivre();
-// Partis dans HubSpot (18/12) : même déroulé que Pipedrive
-const TYPES_HS = {hs_detacher: "contacts partis retirés de leur société", hs_parti: "partis rattachés à leur nouvelle société"};
+// Envoi direct dans HubSpot (22/12) : aperçu (tâche de fond) → 50 premières → reste ; « A supprimer » confirmé à part
+const TYPES_HS = {hs_soc_maj: "sociétés mises à jour", hs_soc_creer: "sociétés créées", hs_contact_maj: "contacts mis à jour",
+  hs_contact_creer: "contacts créés", hs_detacher: "contacts partis retirés de leur société", hs_parti: "partis rattachés à leur nouvelle société"};
 let ehEssaiFait = false;
 function ehMessage(t, err) { $("#ehMsg").className = "msg" + (err ? " err" : ""); $("#ehMsg").textContent = t; }
 function ehDessiner(v) {
   const liste = o => Object.entries(o || {}).map(([k, x]) => `<b>${esc(k)}</b> : ${esc(String(x ?? ""))}`).join("<br>") || "—";
   $("#ehVue").innerHTML = !v ? "" : `
-    <p class="note"><b>${v.operations}</b> contact(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_HS[k] || k}`).join(", ") || "aucun"}.
-      ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyé(s) à l'identique, laissés de côté.` : ""}</p>
-    ${v.societes ? `<p class="note">Nouvelles sociétés : <b>${v.societes["trouvée"] || 0}</b> trouvée(s) dans HubSpot, <b>${v.societes["à créer"] || 0}</b> à créer${v.societes.illisible ? `, ${v.societes.illisible} illisible(s)` : ""}.
-      ${v.absents ? `<b>${v.absents}</b> contact(s) absent(s) de HubSpot (seront en erreur).` : ""} Le CSV donne le détail de tous les contacts.</p>` : ""}
-    ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premiers : ce qui change dans HubSpot</summary>
-    <div class="tab-wrap"><table><thead><tr><th>Contact</th><th>Aujourd'hui dans HubSpot</th><th>Après l'envoi</th></tr></thead><tbody>
+    <p class="note"><b>${v.operations}</b> opération(s) à envoyer : ${Object.entries(v.par_type).map(([k, n]) => `${n} ${TYPES_HS[k] || k}`).join(", ") || "aucune"}.
+      ${v.a_jour ? `${v.a_jour} fiche(s) déjà à jour dans HubSpot, laissées de côté.` : ""}
+      ${v.deja_envoyees ? `${v.deja_envoyees} déjà envoyée(s) à l'identique.` : ""}
+      ${v.attente ? `<br>${v.attente} contact(s) en attente : leur société n'est pas encore validée.` : ""}
+      ${v.suppressions.length ? `<br><b>${v.suppressions.length} fiche(s)</b> à marquer « A supprimer », à confirmer à part.` : ""}</p>
+    ${v.conflits.length ? `<details><summary><b>${v.conflits.length} opération(s) mises de côté</b>, à vérifier : elles ne partiront pas</summary>
+      <ul>${v.conflits.slice(0, 100).map(x => `<li>${esc(x.libelle)} <small class="err">${esc(x.remarque)}</small></li>`).join("")}</ul>${v.conflits.length > 100 ? "<p class=\"msg\">La suite est dans le CSV.</p>" : ""}</details>` : ""}
+    ${v.par_type.hs_parti || v.absents ? `<p class="note">Partis : nouvelles sociétés, <b>${v.societes["trouvée"] || 0}</b> trouvée(s) dans HubSpot, <b>${v.societes["à créer"] || 0}</b> à créer${v.societes.illisible ? `, ${v.societes.illisible} illisible(s)` : ""}.
+      ${v.absents ? `<b>${v.absents}</b> contact(s) absent(s) de HubSpot (seront en erreur).` : ""}</p>` : ""}
+    ${v.detail.length ? `<details open><summary>Les ${v.detail.length} premières : ce qui change dans HubSpot</summary>
+    <div class="tab-wrap"><table><thead><tr><th>Fiche</th><th>Aujourd'hui dans HubSpot</th><th>Après l'envoi</th></tr></thead><tbody>
     ${v.detail.map(d => `<tr><td><b>${esc(d.libelle)}</b><br><small>${esc(TYPES_HS[d.type] || d.type)}</small>${d.notes.length ? `<br><small class="err">${esc(d.notes.join(" ; "))}</small>` : ""}</td>
       <td><small>${liste(d.avant)}</small></td><td><small>${liste(d.apres)}</small></td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
   $("#ehEssai").hidden = !v || !v.operations || ehEssaiFait;
   $("#ehTout").hidden = !v || !v.operations || !ehEssaiFait;
-  $("#ehCsv").hidden = !v || !v.operations;
+  $("#ehCsv").hidden = !v || !(v.operations || v.conflits.length);
+  $("#ehSuppr").hidden = !v || !v.suppressions.length;
+  $("#ehSuppr").onclick = () => {
+    const l = v.suppressions.map(x => "  " + x.libelle);
+    if (confirm(`Marquer « A supprimer » = Oui dans HubSpot ces ${l.length} fiches ?\n${l.slice(0, 30).join("\n")}${l.length > 30 ? `\n  … et ${l.length - 30} autres` : ""}\n\nRien n'est supprimé : vous le ferez dans HubSpot en filtrant sur cette propriété.`))
+      lancerEnvoiHs({lot: "suppressions", confirmer: true});
+  };
 }
 async function ehSuivre() {
   let e; try { e = await api("/v3/validation/api/hubspot/etat"); } catch (er) { return; }
   if (e.actif) {
     ehMessage(e.total ? `${e.phase} : ${e.fait} / ${e.total}…` : `${e.phase}…`);
-    ["#ehApercu", "#ehEssai", "#ehTout"].forEach(b => $(b).disabled = true);
+    ["#ehApercu", "#ehEssai", "#ehTout", "#ehSuppr"].forEach(b => $(b).disabled = true);
     setTimeout(ehSuivre, 4000); return;
   }
-  ["#ehApercu", "#ehEssai", "#ehTout"].forEach(b => $(b).disabled = false);
+  ["#ehApercu", "#ehEssai", "#ehTout", "#ehSuppr"].forEach(b => $(b).disabled = false);
   ehEssaiFait = !!e.essai_fait;
   if (e.erreurs.length) ehMessage(`${e.phase} · ${e.erreurs.length} erreur(s) : ${e.erreurs.slice(0, 5).join(" ; ")}`, true);
-  else if (e.fin) ehMessage(`Envoi terminé : ${e.fait} contact(s). Préparez un nouvel aperçu pour la suite.`);
+  else if (e.fin) ehMessage(`Envoi terminé : ${e.fait} opération(s). Préparez un nouvel aperçu pour la suite.`);
   else if (e.apercu) ehMessage("Aperçu prêt : vérifiez le tableau avant d'envoyer.");
   ehDessiner(e.apercu);
 }
@@ -1253,31 +1198,9 @@ $("#ehApercu").onclick = async () => {
   try { await api("/v3/validation/api/hubspot/apercu", {}); ehMessage("Aperçu en préparation (quelques minutes)…"); ehSuivre(); }
   catch (e) { ehMessage(e.message, true); }
 };
-$("#ehEssai").onclick = () => confirm("Envoyer dans HubSpot les 50 premiers contacts montrés dans le tableau ?") && lancerEnvoiHs({lot: "essai"});
-$("#ehTout").onclick = () => confirm("Envoyer dans HubSpot tous les contacts de l'aperçu ?") && lancerEnvoiHs({lot: "tout"});
+$("#ehEssai").onclick = () => confirm("Envoyer dans HubSpot les 50 premières opérations montrées dans le tableau ?") && lancerEnvoiHs({lot: "essai"});
+$("#ehTout").onclick = () => confirm("Envoyer dans HubSpot toutes les opérations de l'aperçu ?") && lancerEnvoiHs({lot: "tout"});
 if (!NEGO) ehSuivre();
-function suivrePipedrive(e) {
-  const sel = $("#xpOnglet");
-  if (!sel.options.length && (e.onglets_pipedrive || []).length)
-    sel.innerHTML = e.onglets_pipedrive.map((o, i) => `<option value="${esc(o)}">${i + 1}. ${esc(o)}</option>`).join("");
-  $("#xpMail").disabled = !!e.actif;
-  if (e.actif) { $("#xpMsg").className = "msg"; $("#xpMsg").textContent = `Préparation en cours : ${e.total ? e.fait + " / " + e.total + " sociétés lues" : "démarrage"}…`; return; }
-  if (e.erreur || e.erreur_pipedrive) { $("#xpMsg").className = "msg err"; $("#xpMsg").textContent = "Échec : " + (e.erreur || e.erreur_pipedrive); return; }
-  if (e.pret_pipedrive) {
-    const r = e.resume_pipedrive || {};
-    $("#xpMsg").className = "msg";
-    $("#xpMsg").textContent = `Fichier prêt (${r.org_maj} organisations à mettre à jour, ${r.org_neuves} à créer, ${r.contacts} personnes à créer)${e.envoi ? ", " + e.envoi : ""}.`;
-  }
-}
-$("#xpUn").onclick = () => { const o = $("#xpOnglet").value; if (o) location.href = "/v3/validation/api/export-pipedrive?onglet=" + encodeURIComponent(o); };
-$("#xpMail").onclick = async () => {
-  $("#xpMail").disabled = true; $("#xpMsg").className = "msg"; $("#xpMsg").textContent = "Lancement…";
-  try {
-    const r = await api("/v3/validation/api/export-pipedrive/mail", {});
-    if (r.en_preparation) { $("#xpMsg").textContent = `Préparation lancée : le mail partira vers ${r.envoye_a.join(", ")} dès que le fichier est prêt.`; setTimeout(suivreExport, 3000); }
-    else { $("#xpMsg").textContent = `Envoyé à ${r.envoye_a.join(", ")}.`; $("#xpMail").disabled = false; }
-  } catch (e) { $("#xpMsg").className = "msg err"; $("#xpMsg").textContent = e.message; $("#xpMail").disabled = false; }
-};
 $("#xMail").onclick = async () => {
   $("#xMail").disabled = true; $("#xMsg").className = "msg"; $("#xMsg").textContent = "Lancement…";
   try {

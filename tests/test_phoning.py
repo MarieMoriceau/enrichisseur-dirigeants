@@ -31,4 +31,4 @@ def test_phoning(monkeypatch):
     rows = list(ws.iter_rows(values_only=True))
     assert len(rows) == 3 and rows[1][0] == "Botify" and rows[1][4] == "Nouveau contact" and rows[1][5] == "Jean" and rows[1][9] == "jd@x.fr"
     assert rows[1][2].startswith("7 rue de Madrid")
-    assert rows[2][4] == "Pipedrive" and rows[2][5] == "Anna" and rows[2][10] == "0601020304" and "doublon 15395" in rows[2][12]
+    assert rows[2][4] == "HubSpot" and rows[2][5] == "Anna" and rows[2][10] == "0601020304" and "doublon 15395" in rows[2][12]

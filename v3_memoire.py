@@ -221,7 +221,7 @@ async def reprendre(job: dict, orgs: list, norm_nom, domaines, journal) -> tuple
         for k in ("debut_bail_crm", "flex_crm"):        # infos du fichier du jour (date de bail, opérateur flex)
             if o.get(k):
                 row[k] = o[k]
-        row["id"] = o.get("id") or row.get("id", "")  # l'ID Pipedrive du fichier du jour prime
+        row["id"] = o.get("id") or row.get("id", "")  # l'ID CRM du fichier du jour prime
         reprises.append(row)
     if reprises:
         journal(f"mémoire : {len(reprises)} sociétés déjà traitées depuis moins de 6 mois, reprises sans nouvelle recherche")

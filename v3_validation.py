@@ -4,7 +4,7 @@ Enrichisseur v3 — validation des résultats, en deux écrans
   /v3/validation  (mot de passe ADMIN : Marie et Michel Bastian)
       Écran Société : adresses CRM / site / LinkedIn / Google, recommandation, effectif LinkedIn, domiciliation.
                       On coche l'adresse retenue (ou on la saisit), puis on valide ou on écarte la société.
-      Écran Contacts CRM : contacts déjà dans Pipedrive « probablement parti » / « à vérifier » / « toujours là ».
+      Écran Contacts CRM : contacts déjà dans HubSpot « probablement parti » / « à vérifier » / « toujours là ».
                       Seuls ces deux-là décident (garder / marquer parti / à supprimer / à revoir).
 
   /v3/contacts    (négos, connectés par lien e-mail ; l'admin y a aussi accès)
@@ -345,15 +345,16 @@ def _props(pg: dict) -> dict:
             "flexoffice": MEM._val(p, "Flexoffice") == "oui", "operateur_flex": MEM._val(p, "Opérateur flex"),
             "source_bail": MEM._val(p, "Source début de bail"), "source_flex": MEM._val(p, "Source opérateur flex"),
             "linkedin_corrige": MEM._val(p, "LinkedIn corrigé"),   # page corrigée pas encore relancée (la relance crée une fiche neuve)
-            "doublons_pd": MEM._val(p, "Doublons Pipedrive"),      # décisions sur les fiches Pipedrive en double (01/12)
-            "pipedrive_envoye": MEM._val(p, "Pipedrive envoyé"),   # journal de l'envoi direct dans Pipedrive (01/12)
-            "hubspot_envoye": MEM._val(p, "HubSpot envoyé"),       # journal de l'envoi des partis dans HubSpot (18/12)
+            "doublons_hs": MEM._val(p, "Doublons HubSpot"),        # décisions sur les fiches HubSpot en double (22/12)
+            "doublons_ancien": MEM._val(p, "Doublons Pipedrive"),  # celles prises dans l'ancien CRM (01/12 au 21/12), lues seulement
+            "ancien_envoi": MEM._val(p, "Pipedrive envoyé"),       # identifiants créés dans l'ancien CRM : servent à retrouver les fiches migrées
+            "hubspot_envoye": MEM._val(p, "HubSpot envoyé"),       # journal de l'envoi direct dans HubSpot (18/12)
             **site_corrige_de(MEM._val(p, "Domaine"), MEM._val(p, "Site corrigé"))}
 
 
 def site_corrige_de(domaine: str, brut: str) -> dict:
     """Site corrigé à la main (03/12) : JSON {"avant", "aucun", "par", "le"} dans « Site corrigé ».
-    « aucun » = la société n'a pas de site : domaine vide partout (exports, envoi Pipedrive), sans repli sur le JSON."""
+    « aucun » = la société n'a pas de site : domaine vide partout (exports, envoi HubSpot), sans repli sur le JSON."""
     c = _json(brut, {}) if brut else {}
     return {"site_corrige": c, "sans_site": bool(c.get("aucun")), "domaine": "" if c.get("aucun") else domaine}
 
@@ -489,7 +490,7 @@ def _page_html(nom: str) -> str:
 @router.get("/v3/validation", response_class=HTMLResponse)
 async def page_admin(req: Request):
     """Admin : tout. Négo (depuis le 03/12) : le même écran, limité à ses sociétés, sans les outils admin
-    (exports, envoi Pipedrive, partis, relances en masse)."""
+    (exports, envoi HubSpot, partis, relances en masse)."""
     import html as _h
     x, qui = await _refus_negos(req)
     if x:
@@ -676,7 +677,7 @@ async def valider_contacts_crm(page_id: str, req: Request):
 async def corriger_site(page_id: str, req: Request):
     """Site internet de la société faux ou manquant (03/12). Corps : {"site": "exemple.fr"} ;
     {"aucun": true} = la société n'a pas de site ; {"retirer": true} = revenir au site trouvé par l'outil.
-    Écrit la colonne « Domaine » (celle qu'utilisent exports, envoi Pipedrive et la mémoire) ;
+    Écrit la colonne « Domaine » (celle qu'utilisent exports, envoi HubSpot et la mémoire) ;
     l'ancien site est gardé dans « Site corrigé » (JSON)."""
     if (x := await refus_societe(req, page_id)):
         return x

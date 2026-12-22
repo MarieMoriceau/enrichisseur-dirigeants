@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import v3_validation as VALID, v3_envoi_pipedrive as ENVOI
+import v3_validation as VALID, v3_envoi_hubspot as ENVOI
 
 PAGE = "a" * 32
 
@@ -54,7 +54,8 @@ def test_corriger_puis_aucun_puis_retirer(monkeypatch):
 
 
 def test_envoi_vide_le_site_faux():
-    corps, _ = ENVOI._org_corps({"Company Domain Name": "", "_sans_site": True}, {}, creation=False)
-    assert "website" in corps and corps["website"] is None
-    corps, _ = ENVOI._org_corps({"Company Domain Name": "", "_sans_site": True}, {}, creation=True)
-    assert "website" not in corps
+    voulu, _ = ENVOI.props_societe({"Company Domain Name": "", "_sans_site": True})
+    faux = {"properties": {"domain": "asi-informatique.fr", "website": "www.asi-informatique.fr"}}
+    assert ENVOI.differences(voulu, faux) == {"domain": "", "website": ""}
+    voulu, _ = ENVOI.props_societe({"Company Domain Name": ""})                    # site inconnu : on n'efface rien
+    assert ENVOI.differences(voulu, faux) == {}
