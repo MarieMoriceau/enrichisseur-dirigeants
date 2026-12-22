@@ -1,4 +1,4 @@
-"""Jeu de sociétés commun aux tests des exports HubSpot et Pipedrive (toutes les sortes de lignes)."""
+"""Jeu de sociétés commun aux tests de l'export et de l'envoi HubSpot (toutes les sortes de lignes)."""
 import json
 
 

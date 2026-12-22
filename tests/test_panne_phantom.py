@@ -51,7 +51,6 @@ def _phantoms(monkeypatch):
         monkeypatch.setattr(LI, k, "sc", raising=False)
     for k in ("PB_SALESNAV", "PB_SALESNAV_NEGOS"):
         monkeypatch.setattr(LI, k, "sn", raising=False)
-    monkeypatch.setattr(LI, "PIPEDRIVE_KEY", "", raising=False)
 
 
 def test_panne_arrete_le_lancement(monkeypatch):

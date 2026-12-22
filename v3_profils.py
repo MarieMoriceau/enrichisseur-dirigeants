@@ -9,7 +9,7 @@ Ici, par fichier (écran de validation, à côté de la liste de phoning) :
   1. aperçu : combien de profils restent à lire (rien n'est lancé, aucun quota consommé) ;
   2. lecture : PROFILS_MAX profils au plus par passage, sur le compte LinkedIn des listes outils (Lionel depuis le 15/12), dans la file
      d'attente du compte et dans son quota du jour ; statuts et détails réécrits dans la mémoire Notion.
-Pas de Pipedrive, pas de Sales Navigator, aucun crédit Kaspr / Fullenrich. Le lancement n'est possible qu'après
+Pas d'appel au CRM, pas de Sales Navigator, aucun crédit Kaspr / Fullenrich. Le lancement n'est possible qu'après
 un aperçu du même fichier de moins d'une heure.
 """
 import time, uuid

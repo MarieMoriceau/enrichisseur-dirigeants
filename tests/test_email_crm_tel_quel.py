@@ -1,4 +1,4 @@
-"""Validation des contacts CRM : un e-mail repris tel quel de Pipedrive, même incomplet, ne bloque pas la validation."""
+"""Validation des contacts CRM : un e-mail repris tel quel du CRM, même incomplet, ne bloque pas la validation."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi import FastAPI

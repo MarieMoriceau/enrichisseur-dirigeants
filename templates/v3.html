@@ -142,12 +142,12 @@ footer a{color:var(--tag-ink)}
     <div class="grid">
       <div class="card">
         <ol class="steps">
-          <li>Déposez un export Pipedrive (Organisations), ou n'importe quel fichier avec une colonne de noms de sociétés. Une colonne Code postal ou Adresse aide à trouver la bonne.</li>
+          <li>Déposez un export HubSpot (Entreprises), ou n'importe quel fichier avec une colonne de noms de sociétés. Une colonne Code postal ou Adresse aide à trouver la bonne.</li>
           <li>Ou collez simplement une liste de noms.</li>
           <li>Sans site web dans le fichier, l'outil le retrouve tout seul, puis vérifie que c'est bien la bonne société.</li>
           <li>Faites d'abord un essai sur 50 lignes, regardez l'Excel, puis relancez sur tout le fichier (0).</li>
         </ol>
-        <p class="note">Rien n'est écrit dans Pipedrive ni dans HubSpot : l'outil produit seulement un Excel.</p>
+        <p class="note">Rien n'est écrit dans HubSpot pendant le lancement : l'envoi se fait depuis l'écran de validation.</p>
       </div>
       <form class="card" id="f">
         <label for="fichier">Fichier</label>
@@ -166,7 +166,7 @@ footer a{color:var(--tag-ink)}
           <label class="li"><input type="radio" name="perimetre" value="dirigeants">
             <span><b>Sociétés + dirigeants</b><small>+ CEO, fondateurs, COO, CFO, associés (Sales Navigator). Sans e-mails.</small></span></label>
           <label class="li"><input type="radio" name="perimetre" value="tout" checked>
-            <span><b>Tout</b><small>+ e-mails (Pipedrive, puis Kaspr, puis Fullenrich).</small></span></label>
+            <span><b>Tout</b><small>+ e-mails (HubSpot, puis Kaspr, puis Fullenrich).</small></span></label>
           <small id="liInfo">vérification de la configuration…</small>
           <small id="quotaInfo"></small>
         </fieldset>
@@ -236,12 +236,12 @@ footer a{color:var(--tag-ink)}
       <details open>
         <summary>À quoi sert l'outil</summary>
         <p>Remettre à jour une liste de sociétés : le bon SIREN, si elle est encore active, l'adresse réelle de ses bureaux, son effectif réel (celui de LinkedIn, pas celui de l'INSEE), ses dirigeants et leurs mails.</p>
-        <p>L'outil ne touche ni à Pipedrive ni à HubSpot. Il produit un Excel, prêt à importer dans HubSpot.</p>
+        <p>Le lancement ne modifie rien dans HubSpot. Vous validez les résultats, puis vous les envoyez dans HubSpot depuis l'écran de validation.</p>
       </details>
       <details>
         <summary>Lancer un enrichissement, pas à pas</summary>
         <ol class="steps">
-          <li>Déposez un fichier (export Pipedrive des organisations, ou n'importe quel Excel ou CSV avec une colonne de noms), ou collez une liste de sociétés, une par ligne. Une colonne code postal, adresse ou site web aide à trouver la bonne société.</li>
+          <li>Déposez un fichier (export HubSpot des entreprises, ou n'importe quel Excel ou CSV avec une colonne de noms), ou collez une liste de sociétés, une par ligne. Une colonne code postal, adresse ou site web aide à trouver la bonne société.</li>
           <li>Choisissez ce que vous voulez récupérer (voir plus bas).</li>
           <li>Saisissez votre adresse mail : l'Excel vous y sera envoyé à la fin.</li>
           <li>Indiquez le nombre de lignes à traiter (0 pour tout le fichier), puis cliquez sur <b>Lancer</b>.</li>
@@ -274,7 +274,7 @@ footer a{color:var(--tag-ink)}
           <li><b>Import HubSpot</b> : uniquement les sociétés actives dont le SIREN est sûr, avec adresse et effectif quand ils sont fiables.</li>
           <li><b>Adresses à valider</b> : une seule source pour l'adresse, ou des sources qui ne sont pas d'accord. À regarder à la main.</li>
           <li><b>Adresses à corriger</b> : deux sources donnent la même adresse, différente de celle du CRM (ou le CRM n'en avait pas). La colonne Sources dit lesquelles.</li>
-          <li><b>Dirigeants</b> et <b>Import HubSpot contacts</b> : les dirigeants trouvés. L'import ne contient que les nouveaux, absents de Pipedrive.</li>
+          <li><b>Dirigeants</b> et <b>Import HubSpot contacts</b> : les dirigeants trouvés. L'import ne contient que les nouveaux, absents de HubSpot.</li>
           <li><b>Domiciliations</b> : les sociétés domiciliées, ou dont le siège n'est pas là où elles travaillent. De bonnes cibles pour du coworking ou des bureaux opérés.</li>
           <li><b>Suppressions</b> : sociétés radiées dont le site est mort. À valider avant de les retirer du CRM.</li>
           <li><b>À vérifier</b> : SIREN fermé mais site encore en ligne. La société a sûrement changé de SIREN.</li>
@@ -284,11 +284,11 @@ footer a{color:var(--tag-ink)}
       <details>
         <summary>Comment l'outil décide</summary>
         <ul class="steps">
-          <li>Société déjà dans Pipedrive avec un SIREN : on ne recherche pas son SIREN, seulement son adresse, son effectif et ses dirigeants. Les dirigeants déjà dans Pipedrive ne consomment pas de crédits.</li>
+          <li>Société déjà dans HubSpot avec un SIREN : on ne recherche pas son SIREN, seulement son adresse, son effectif et ses dirigeants. Les dirigeants déjà dans HubSpot ne consomment pas de crédits.</li>
           <li>SIREN : lu dans les mentions légales du site, puis vérifié à l'INSEE. Sans site connu, l'outil cherche la société dans SIRENE par son nom, puis son site sur le web.</li>
           <li>Adresse : retenue quand deux sources sont d'accord parmi le CRM, le site internet, LinkedIn et Google Maps. Sur le site, on lit d'abord la page contact, puis la page d'accueil, puis les mentions légales. Le siège social des mentions légales est écarté quand c'est celui de l'INSEE : c'est souvent une domiciliation. Google n'est interrogé qu'en cas de désaccord, et une fiche Google n'est prise que si son site web est celui de la société.</li>
           <li>Dirigeants : Sales Navigator, filtré sur la page LinkedIn de la société, pour écarter les homonymes. Seuls les dirigeants basés en France sont gardés, pour la liste comme pour les e-mails. Niveaux recherchés : C-level, associés, VP, et directeurs pour les sociétés de 200 salariés LinkedIn au plus (au-delà, les directeurs sont trop nombreux et rarement décideurs). Les directeurs marketing ou commerciaux sont écartés ; les responsables immobilier et services généraux sont listés, sans recherche d'e-mail.</li>
-          <li>Mails : un dirigeant déjà dans Pipedrive n'est pas enrichi. Sinon Kaspr, puis Fullenrich en secours. Pas de téléphone, pour ne pas dépenser de crédits.</li>
+          <li>Mails : un dirigeant déjà dans HubSpot n'est pas enrichi. Sinon Kaspr, puis Fullenrich en secours. Pas de téléphone, pour ne pas dépenser de crédits.</li>
           <li>Domiciliation : 🎯 <b>probable</b> si le site dit « domiciliée chez », si le siège INSEE est « chez » un tiers ou à une grande adresse de domiciliation (60 rue François 1er, 66 Champs-Élysées…). 📍 <b>siège ≠ bureaux</b> : domiciliation ou ancien siège, à creuser. 🏢 <b>siège en région</b>. ✅ <b>cohérent</b> : siège = bureaux. 🔍 <b>à vérifier</b> : bureaux pas encore confirmés.</li>
         </ul>
       </details>

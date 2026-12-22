@@ -8,7 +8,7 @@ Quand l'admin marque un contact du CRM « parti » (écran de validation, contac
 Depuis le 02/12 (décision de Marie) : tout passe par le compte LinkedIn « négos » (celui de Lionel), et seulement le
 week-end, quand les négos ne lancent rien. En semaine, le bouton ne lance rien ; la recherche part toute seule le samedi
 et le dimanche à l'heure de reprise (8 h), dans la limite du quota du jour et dans la file d'attente de ce compte. Le résultat est rangé dans la page mémoire de l'ANCIENNE société,
-colonne Notion « Partis suivis » (JSON par identifiant Pipedrive), état « à valider ». L'admin valide ou écarte ;
+colonne Notion « Partis suivis » (JSON par identifiant du contact), état « à valider ». L'admin valide ou écarte ;
 les validés partent dans l'export HubSpot (onglet « Contacts partis ») pour mettre à jour la fiche existante.
 """
 import json, re, time, uuid

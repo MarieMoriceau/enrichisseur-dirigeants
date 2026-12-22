@@ -107,7 +107,7 @@ async def props_operateur(valeur: str, source: str) -> dict:
 
 
 def completer_cp(adresse: str, autres: list) -> str:
-    """Adresse sans code postal (« 1 bis avenue de la République », fiche Pipedrive) : on reprend le code postal d'une
+    """Adresse sans code postal (« 1 bis avenue de la République », fiche CRM) : on reprend le code postal d'une
     autre source qui donne le même numéro dans la même rue. Plusieurs codes postaux possibles : on ne devine pas."""
     if _cp(adresse) or not (k := LI.cle_adresse(f"{adresse} 00000")) or not k[1]:
         return adresse
@@ -127,7 +127,7 @@ IDF = ("75", "77", "78", "91", "92", "93", "94", "95")
 
 
 async def cp_par_ban(adresse: str, autres: list) -> str:
-    """Code postal d'une adresse qui n'en a pas (« 25 rue Alphonse de Neuville », fiche Pipedrive), lu dans la Base
+    """Code postal d'une adresse qui n'en a pas (« 25 rue Alphonse de Neuville », fiche CRM), lu dans la Base
     Adresse Nationale : même numéro, même rue, dans le département des autres adresses de la fiche (Île-de-France à
     défaut). Plusieurs codes postaux possibles, ou rien de sûr : on ne devine pas (renvoie "")."""
     k = LI.cle_adresse(f"{adresse} 00000")

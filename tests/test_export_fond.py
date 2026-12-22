@@ -54,3 +54,25 @@ def test_fiche_bloquee_sautee(monkeypatch):
     suivi = {}
     socs = asyncio.run(EX._donnees(suivi))
     assert suivi["fait"] == 1 and suivi["sautees"] == ["Bloquée (ne répond pas)"] and socs[1]["data"] == {} and socs[0]["data"] == {"id": "1"}
+
+
+def test_erreur_sans_relance_puis_reessayer(monkeypatch):
+    c = _monter(monkeypatch)
+    relances = []
+    monkeypatch.setattr(EX, "_lancer", lambda mail: relances.append(mail))
+    EX.EXPORT.update(erreur="RuntimeError : Notion 502")
+    r = c.get("/v3/validation/api/export")
+    assert "502" in r.text and "refresh" not in r.text and relances == []
+    c.get("/v3/validation/api/export", params={"refaire": 1})
+    assert relances == [False] and EX.EXPORT["erreur"] == ""
+
+
+def test_mail_demande(monkeypatch):
+    _monter(monkeypatch)
+    envoyes = []
+    async def envoyer():
+        envoyes.append(1)
+    monkeypatch.setattr(EX, "_envoyer_mail", envoyer); monkeypatch.setattr(EX.SUIVI, "COPIE_COMPLETE", ["m@x.fr"])
+    EX.EXPORT["mail"] = True
+    asyncio.run(EX._preparer())
+    assert envoyes == [1] and "m@x.fr" in EX.EXPORT["envoi"] and not EX.EXPORT["mail"]

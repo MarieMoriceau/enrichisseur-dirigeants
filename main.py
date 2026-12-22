@@ -14,12 +14,12 @@ templates = Jinja2Templates(directory="templates")
 
 # V3 : page d'accueil = enrichisseur v3 (site web → SIREN + LinkedIn, INSEE)
 from v3 import router as v3_router
+import v3_hubspot as HS
 app.include_router(v3_router)
 
 ANTHROPIC_KEY  = os.getenv("ANTHROPIC_API_KEY", "")
 PAPPERS_KEY    = os.getenv("PAPPERS_API_KEY", "")
 FULLENRICH_KEY = os.getenv("FULLENRICH_API_KEY", "")
-PIPEDRIVE_KEY  = os.getenv("PIPEDRIVE_API_KEY", "")
 KASPR_KEY      = os.getenv("KASPR_API_KEY", "")
 SMTP_HOST      = os.getenv("SMTP_HOST", "pro2.mail.ovh.net")
 SMTP_PORT      = int(os.getenv("SMTP_PORT", "587"))
@@ -220,7 +220,7 @@ async def get_template():
         ("nom",            True,  "Nom commercial de la société",        "Grenke Location"),
         ("siren",          False, "SIREN ou SIRET (9 ou 14 chiffres)",   "428616734"),
         ("domaine",        False, "Domaine du site web",                 "grenke.fr"),
-        ("org_id",         False, "ID Pipedrive de l'organisation",      "17136"),
+        ("org_id",         False, "Record ID HubSpot de la société",     "475886425318"),
         ("fondateurs",     False, "Fondateurs connus (contexte Claude)", "Jean Dupont, Marie Martin"),
         ("contact_prenom", False, "Prénom du contact principal",         "Nathalie"),
         ("contact_nom",    False, "Nom de famille du contact",           "Seyller"),
@@ -302,49 +302,24 @@ async def health():
         "anthropic_key": bool(ANTHROPIC_KEY),
         "pappers_key": bool(PAPPERS_KEY),
         "fullenrich_key": bool(FULLENRICH_KEY),
-        "pipedrive_key": bool(PIPEDRIVE_KEY),
+        "hubspot_token": HS.actif(),
         "kaspr_key": bool(KASPR_KEY),
         "notion_key": bool(NOTION_KEY),
     }
 
-async def check_pipedrive(prenom: str, nom: str) -> dict:
-    if not PIPEDRIVE_KEY or not prenom or not nom:
+async def check_hubspot(prenom: str, nom: str) -> dict:
+    """E-mail et téléphone d'un contact du même nom déjà dans HubSpot."""
+    if not HS.actif() or not prenom or not nom:
         return {}
     terme = f"{prenom} {nom}".strip()
     try:
-        async with httpx.AsyncClient(timeout=8) as c:
-            r = await c.get(
-                "https://api.pipedrive.com/v1/persons/search",
-                params={"term": terme, "fields": "name,email,phone", "exact_match": "false", "limit": 5, "api_token": PIPEDRIVE_KEY}
-            )
-            if r.status_code == 200:
-                items = r.json().get("data", {}).get("items", [])
-                for item in items:
-                    person = item.get("item", {})
-                    person_name = person.get("name", "").lower()
-                    if nom.lower() in person_name or prenom.lower() in person_name:
-                        # Email
-                        email = ""
-                        emails = person.get("emails", [])
-                        if emails:
-                            email = emails[0] if isinstance(emails[0], str) else emails[0].get("value", "")
-                        # Téléphone — priorité mobile
-                        phone = ""
-                        phones = person.get("phones", [])
-                        for ph in phones:
-                            val   = ph if isinstance(ph, str) else ph.get("value", "")
-                            label = (ph.get("label","") if isinstance(ph, dict) else "").lower()
-                            if val and ("mobile" in label or "portable" in label or "cell" in label):
-                                phone = val
-                                break
-                        if not phone and phones:
-                            ph = phones[0]
-                            phone = ph if isinstance(ph, str) else ph.get("value", "")
-                        if email and "@" in email:
-                            print(f"[PIPEDRIVE] ✅ {terme} → {email} | tél: {phone}")
-                            return {"email": email, "phone": phone}
+        from v3 import ressemblance
+        async with httpx.AsyncClient(timeout=15) as c:
+            for x in await HS.contacts_du_nom(c, terme, ressemblance, 0.9):
+                if x["contact"]["email"]:
+                    return {"email": x["contact"]["email"], "phone": x["contact"]["telephone"]}
     except Exception as e:
-        print(f"[PIPEDRIVE ERROR] {terme}: {e}")
+        print(f"[HUBSPOT ERROR] {terme}: {e}")
     return {}
 
 async def trouver_linkedin(prenom: str, nom: str, societe: str) -> str:
@@ -484,7 +459,7 @@ Réponds UNIQUEMENT avec le domaine (ex: example.com), sans http ni www, sans au
     return ""
 
 # -------------------------------------------------------
-# ROUTE PASSE 1 : Pappers + Claude + Pipedrive
+# ROUTE PASSE 1 : Pappers + Claude + HubSpot
 # -------------------------------------------------------
 @app.post("/enrich_one")
 async def enrich_one(request: Request):
@@ -503,92 +478,28 @@ async def enrich_one(request: Request):
 
     print(f"[START] {nom} | domaine={domaine} | siren={siren}")
 
-    # ── CHECK PIPEDRIVE ORGANISATION (avant tout le process) ──────
-    if PIPEDRIVE_KEY:
+    # ── SOCIÉTÉ DÉJÀ DANS HUBSPOT ? (avant tout le process) ──────
+    if HS.actif():
         try:
-            async with httpx.AsyncClient(timeout=8) as c:
-                r = await c.get(
-                    "https://api.pipedrive.com/v1/organizations/search",
-                    params={"term": nom, "exact_match": "false", "limit": 5, "api_token": PIPEDRIVE_KEY}
-                )
-                if r.status_code == 200:
-                    items = r.json().get("data", {}).get("items", [])
-                    for item in items:
-                        org_name = item.get("item", {}).get("name", "")
-                        org_id_pipe = item.get("item", {}).get("id", "")
-                        if noms_similaires(nom, org_name):
-                            print(f"[PIPEDRIVE ORG] ✅ '{nom}' dans Pipedrive → récupération contacts")
-                            # Récupérer tous les contacts de cette organisation
-                            contacts_pipe = []
-                            try:
-                                r2 = await c.get(
-                                    f"https://api.pipedrive.com/v1/organizations/{org_id_pipe}/persons",
-                                    params={"api_token": PIPEDRIVE_KEY, "limit": 50}
-                                )
-                                if r2.status_code == 200:
-                                    persons = r2.json().get("data") or []
-                                    for p in persons:
-                                        prenom_p = p.get("first_name", "") or ""
-                                        nom_p    = p.get("last_name", "") or ""
-                                        titre_p  = p.get("job_title", "") or ""
-                                        emails_p = p.get("email", []) or []
-                                        email_p  = ""
-                                        for e in emails_p:
-                                            val = e.get("value","") if isinstance(e, dict) else str(e)
-                                            if val and "@" in val:
-                                                email_p = val
-                                                break
-                                        # Téléphone Pipedrive — priorité mobile
-                                        phones_p = p.get("phone", []) or []
-                                        phone_p  = ""
-                                        for ph in phones_p:
-                                            val   = ph.get("value","") if isinstance(ph, dict) else str(ph)
-                                            label = (ph.get("label","") if isinstance(ph, dict) else "").lower()
-                                            if val and ("mobile" in label or "portable" in label or "cell" in label):
-                                                phone_p = val
-                                                break
-                                        if not phone_p:
-                                            for ph in phones_p:
-                                                val = ph.get("value","") if isinstance(ph, dict) else str(ph)
-                                                if val:
-                                                    phone_p = val
-                                                    break
-                                        contacts_pipe.append({
-                                            "prenom": prenom_p, "nom": nom_p,
-                                            "titre": titre_p, "email": email_p,
-                                            "phone": phone_p,
-                                            # Sans email → faible → Kaspr+Fullenrich enrichira
-                                            # Avec email mais sans phone → faible aussi → Fullenrich cherchera le tel
-                                            # Avec email ET phone → haute → skip
-                                            "confiance": "haute" if (email_p and phone_p) else "faible",
-                                            "source": "Pipedrive",
-                                            "dans_pipedrive": "oui",
-                                            "siren": siren,
-                                        })
-                                    print(f"[PIPEDRIVE ORG] {len(contacts_pipe)} contacts récupérés")
-                            except Exception as e2:
-                                print(f"[PIPEDRIVE ORG CONTACTS ERROR] {e2}")
-
-                            if not contacts_pipe:
-                                contacts_pipe = [{"prenom":"","nom":"","titre":"","email":"",
-                                                  "confiance":"","source":"Pipedrive","dans_pipedrive":"oui"}]
-                            results = []
-                            for ct in contacts_pipe:
-                                results.append({
-                                    "org_id": org_id, "societe": nom, "siren": siren,
-                                    "domaine": domaine,
-                                    "prenom": ct["prenom"], "nom_dg": ct["nom"],
-                                    "titre": ct["titre"], "email": ct["email"],
-                                    "phone": ct.get("phone",""),
-                                    "linkedin": "", "confiance": ct["confiance"],
-                                    "source": ct["source"],
-                                    "dans_pipedrive": ct["dans_pipedrive"]
-                                })
-                            sans_email = len([c for c in contacts_pipe if not c["email"]])
-                            print(f"[PIPEDRIVE ORG] {len(results)} contacts ({sans_email} sans email → seront enrichis par Kaspr/Fullenrich)")
-                            return {"results": results}
+            async with httpx.AsyncClient(timeout=15) as c:
+                fiche = await HS.chercher_societe(c, nom, code_postal)
+                contacts = await HS.contacts_societe(c, fiche["id"]) if fiche else []
+            if fiche:
+                results = []
+                for ct in contacts or [{"nom_complet": "", "fonction": "", "email": "", "telephone": "", "linkedin": ""}]:
+                    prenom_p, _, nom_p = ct["nom_complet"].partition(" ")
+                    results.append({
+                        "org_id": org_id or fiche["id"], "societe": nom, "siren": siren, "domaine": domaine,
+                        "prenom": prenom_p, "nom_dg": nom_p, "titre": ct["fonction"], "email": ct["email"], "phone": ct["telephone"],
+                        "linkedin": ct["linkedin"],
+                        # e-mail et téléphone connus → rien à chercher ; sinon Kaspr + Fullenrich complètent
+                        "confiance": "" if not ct["nom_complet"] else "haute" if (ct["email"] and ct["telephone"]) else "faible",
+                        "source": "HubSpot", "dans_crm": "oui",
+                    })
+                print(f"[HUBSPOT] '{nom}' déjà connue : {len(contacts)} contacts")
+                return {"results": results}
         except Exception as e:
-            print(f"[PIPEDRIVE ORG ERROR] {e}")
+            print(f"[HUBSPOT ERROR] {nom}: {e}")
 
     pappers_contacts = []
     pappers_data = None
@@ -773,19 +684,19 @@ Réponds UNIQUEMENT avec ce JSON :
         if not ct.get("domaine"):
             ct["domaine"] = domaine
 
-    # ÉTAPE 3 : Pipedrive check
-    if PIPEDRIVE_KEY:
+    # ÉTAPE 3 : contacts déjà dans HubSpot
+    if HS.actif():
         for ct in tous_contacts:
             if ct.get("email"):
                 continue
-            pd_data = await check_pipedrive(ct.get("prenom",""), ct.get("nom",""))
-            if pd_data.get("email"):
-                ct["email"] = pd_data["email"]
+            connu = await check_hubspot(ct.get("prenom",""), ct.get("nom",""))
+            if connu.get("email"):
+                ct["email"] = connu["email"]
                 ct["confiance_email"] = "haute"
-                ct["source"] = ct.get("source","") + "+Pipedrive"
-                ct["dans_pipedrive"] = "oui"
-            if pd_data.get("phone"):
-                ct["phone"] = pd_data["phone"]
+                ct["source"] = ct.get("source","") + "+HubSpot"
+                ct["dans_crm"] = "oui"
+            if connu.get("phone"):
+                ct["phone"] = connu["phone"]
 
     # ÉTAPE 4 : Kaspr + LinkedIn → géré en batch dans /enrich_emails après la Passe 1
     # (évite la surcharge Claude pendant la Passe 1)
@@ -808,7 +719,7 @@ Réponds UNIQUEMENT avec ce JSON :
             "linkedin":       ct.get("linkedin",""),
             "confiance":      ct.get("confiance_email", ct.get("confiance","")),
             "source":         ct.get("source",""),
-            "dans_pipedrive": ct.get("dans_pipedrive",""),
+            "dans_crm": ct.get("dans_crm",""),
         })
 
     print(f"[DONE] {nom} → {len(results)} contacts | domaine={domaine}")
@@ -886,14 +797,14 @@ Réponds UNIQUEMENT avec ce JSON :
     return {"contacts": []}
 
 # -------------------------------------------------------
-# ROUTE PIPEDRIVE CHECK standalone
+# ROUTE CONTACT DÉJÀ DANS HUBSPOT standalone
 # -------------------------------------------------------
-@app.post("/check_pipedrive")
-async def check_pipedrive_route(request: Request):
+@app.post("/check_hubspot")
+async def check_hubspot_route(request: Request):
     data = await request.json()
     prenom = data.get("prenom","")
     nom    = data.get("nom","")
-    result = await check_pipedrive(prenom, nom)
+    result = await check_hubspot(prenom, nom)
     return {"email": result.get("email",""), "phone": result.get("phone","")}
 
 # -------------------------------------------------------
@@ -1158,8 +1069,8 @@ def generer_excel(rows: list) -> bytes:
     ws = wb.active
     ws.title = "Dirigeants enrichis"
 
-    headers  = ['Organisation','Prénom','Nom','Titre','Email','Téléphone','LinkedIn','Domaine','Confiance','Source','Dans Pipedrive','Prénom fiable','Salutation']
-    col_map  = ['societe','prenom','nom_dg','titre','email','phone','linkedin','domaine','confiance','source','dans_pipedrive','prenom_fiable','salutation']
+    headers  = ['Organisation','Prénom','Nom','Titre','Email','Téléphone','LinkedIn','Domaine','Confiance','Source','Dans HubSpot','Prénom fiable','Salutation']
+    col_map  = ['societe','prenom','nom_dg','titre','email','phone','linkedin','domaine','confiance','source','dans_crm','prenom_fiable','salutation']
     thin     = Side(style='thin', color="e2e8f0")
     border   = Border(left=thin, right=thin, top=thin, bottom=thin)
 
@@ -1191,7 +1102,7 @@ def generer_excel(rows: list) -> bytes:
         c.border = border
     ws.row_dimensions[3].height = 28
 
-    src_colors = {'Pappers':'eff6ff','Claude':'f5f3ff','Pipedrive':'fef3c7','Kaspr':'e0f2fe','Fullenrich':'dcfce7'}
+    src_colors = {'Pappers':'eff6ff','Claude':'f5f3ff','HubSpot':'fef3c7','Kaspr':'e0f2fe','Fullenrich':'dcfce7'}
 
     # Tri par organisation + couleurs alternées par orga
     rows = sorted(rows, key=lambda r: (r.get('societe','') or '').lower())
@@ -1230,7 +1141,7 @@ def generer_excel(rows: list) -> bytes:
                 color = next((v for k,v in src_colors.items() if k in val), bg)
                 c.fill = PatternFill('solid', start_color=color)
                 c.font = Font(name='Arial', size=9, bold=True)
-            elif key == 'dans_pipedrive' and val:
+            elif key == 'dans_crm' and val:
                 c.fill = PatternFill('solid', start_color="fef3c7")
                 c.font = Font(name='Arial', size=9, color="92400e", bold=True)
             elif key == 'prenom_fiable':
@@ -1429,7 +1340,7 @@ async def _executer_run(run_id: str):
                                             "domaine": row_data.get("domaine",""), "org_id": row_data.get("org_id",""),
                                             "prenom": ct.get("prenom",""), "nom_dg": ct.get("nom",""),
                                             "titre": ct.get("titre",""), "email": ct.get("email",""),
-                                            "phone": "", "linkedin": "", "dans_pipedrive": "",
+                                            "phone": "", "linkedin": "", "dans_crm": "",
                                             "confiance": ct.get("confiance_email","faible"), "source": "Claude+web"
                                         })
                     except Exception as e:
@@ -1437,18 +1348,18 @@ async def _executer_run(run_id: str):
                     await asyncio.sleep(8)
 
             if 3 in phases:
-                run["phase_courante"] = "Phase 3 — Pipedrive contacts"
+                run["phase_courante"] = "Phase 3 — contacts HubSpot"
                 _save_runs({**_load_runs(), run_id: run})
                 for ct in resultats:
-                    if ct.get("email") or ct.get("dans_pipedrive"):
+                    if ct.get("email") or ct.get("dans_crm"):
                         continue
                     try:
                         async with httpx.AsyncClient(timeout=15) as c:
-                            r = await c.post("http://localhost:10000/check_pipedrive",
+                            r = await c.post("http://localhost:10000/check_hubspot",
                                 json={"prenom": ct.get("prenom",""), "nom": ct.get("nom_dg","")})
                             if r.status_code == 200:
                                 d = r.json()
-                                if d.get("email"): ct["email"] = d["email"]; ct["confiance"] = "haute"; ct["source"] = (ct.get("source","") or "") + "+Pipedrive"; ct["dans_pipedrive"] = "oui"
+                                if d.get("email"): ct["email"] = d["email"]; ct["confiance"] = "haute"; ct["source"] = (ct.get("source","") or "") + "+HubSpot"; ct["dans_crm"] = "oui"
                                 if d.get("phone") and not ct.get("phone"): ct["phone"] = d["phone"]
                     except Exception: pass
 

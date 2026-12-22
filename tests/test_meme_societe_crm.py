@@ -1,4 +1,4 @@
-"""Recherche Pipedrive : un mot en commun ne fait pas une même société (cas « Oliver », 06/11)."""
+"""Recherche dans le CRM : un mot en commun ne fait pas une même société (cas « Oliver », 06/11)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import v3
@@ -28,10 +28,10 @@ def test_relance_lache_la_mauvaise_fiche(monkeypatch):
         return "Bernd Oliver Bühler"
     monkeypatch.setattr(v3.VALID, "_une", une)
     monkeypatch.setattr(v3.MEM, "lire", lire)
-    monkeypatch.setattr(v3, "nom_pipedrive", nom_pd)
+    monkeypatch.setattr(v3, "nom_crm", nom_pd)
     o = asyncio.run(v3._orgs_a_relancer(["p"]))[0]
     assert o["id"] == "" and o["siren_crm"] == "809609340" and o["nom"] == "Oliver Marketing"
     async def nom_pd2(i):
         return "OLIVER MARKETING"
-    monkeypatch.setattr(v3, "nom_pipedrive", nom_pd2)
+    monkeypatch.setattr(v3, "nom_crm", nom_pd2)
     assert asyncio.run(v3._orgs_a_relancer(["p"]))[0]["id"] == "26989"

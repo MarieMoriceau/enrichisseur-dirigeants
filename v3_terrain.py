@@ -224,11 +224,12 @@ def meme_nom(a: str, b: str) -> bool:
 
 
 def apparier(nom: str, id_pd: str, terrain: list, ressemblance) -> tuple:
-    """(fiche terrain, comment) ; (None, raison) si rien ou plusieurs adresses différentes."""
+    """id_pd : identifiant de l'ancien CRM, celui que porte la base Prospection terrain.
+    (fiche terrain, comment) ; (None, raison) si rien ou plusieurs adresses différentes."""
     if id_pd:
         par_id = [t for t in terrain if t["id"] == id_pd and t["adresse"]]
         if par_id:
-            return max(par_id, key=lambda t: t["date"]), "ID Pipedrive"
+            return max(par_id, key=lambda t: t["date"]), "identifiant"
     proches = [t for t in terrain if t["adresse"] and (meme_nom(nom, t["nom"]) or meme_nom(nom, t["nom_pd"]))]
     if not proches:
         return None, "absente de Prospection terrain"
@@ -352,7 +353,7 @@ async def _tourner(lancements: list, confirmer: bool, par: str = ""):
                 if not data:
                     ligne["action"] = "page illisible"
                 else:
-                    t, comment = apparier(data.get("nom") or s["nom"], re.sub(r"\D", "", str(data.get("id") or "")), terrain, ressemblance)
+                    t, comment = apparier(data.get("nom") or s["nom"], re.sub(r"\D", "", str(data.get("ancien_id") or data.get("id") or "")), terrain, ressemblance)
                     if not t:
                         ligne["action"] = comment
                     else:

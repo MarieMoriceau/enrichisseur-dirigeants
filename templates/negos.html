@@ -153,12 +153,12 @@ footer a{color:var(--tag-ink)}
     <div class="grid">
       <div class="card">
         <ol class="steps">
-          <li>Déposez un export Pipedrive (Organisations), ou n'importe quel fichier avec une colonne de noms de sociétés. Ou collez la liste, une société par ligne. <b>Encore mieux</b> : ajoutez une colonne « Adresse physique » (l'adresse vue sur place) et une colonne « LinkedIn » (la page LinkedIn de la société). L'outil identifie alors bien plus sûrement la société et ses dirigeants.</li>
+          <li>Déposez un export HubSpot (Entreprises), ou n'importe quel fichier avec une colonne de noms de sociétés. Ou collez la liste, une société par ligne. <b>Encore mieux</b> : ajoutez une colonne « Adresse physique » (l'adresse vue sur place) et une colonne « LinkedIn » (la page LinkedIn de la société). L'outil identifie alors bien plus sûrement la société et ses dirigeants.</li>
           <li>Laissez « Dirigeants et e-mails » coché : c'est ce qu'il vous faut pour prospecter.</li>
           <li>Lancez. Vous pouvez fermer la page : un mail vous prévient quand c'est prêt.</li>
           <li>Validez vos contacts dans « Valider mes contacts ».</li>
         </ol>
-        <p class="note">Rien n'est écrit dans Pipedrive ni dans HubSpot tant que vous n'avez pas validé.</p>
+        <p class="note">Rien n'est écrit dans HubSpot tant que vous n'avez pas validé.</p>
       </div>
       <form class="card" id="f">
         <input type="hidden" name="origine" value="negos">
@@ -295,7 +295,7 @@ function etape(s){
     return "Une autre liste est en cours"+(m?" (« "+m[1]+" »)":"")+". La vôtre démarre automatiquement juste après.";}
   if(/mémoire/i.test(p))return "On regarde si ces sociétés ont déjà été recherchées récemment…";
   if(/kaspr|fullenrich|e-mail/i.test(p))return "Recherche des e-mails des dirigeants…";
-  if(/sales navigator|dirigeant|profil|pipedrive/i.test(p))return "Recherche des dirigeants…";
+  if(/sales navigator|dirigeant|profil|hubspot/i.test(p))return "Recherche des dirigeants…";
   if(/linkedin|google|adresse|effectif/i.test(p))return "Recherche des bureaux et des effectifs…";
   if(/croissance/i.test(p))return "Dernières vérifications…";
   return s.fait<s.total?"Vérification des sociétés… "+s.fait+" / "+s.total:"Traitement en cours…";

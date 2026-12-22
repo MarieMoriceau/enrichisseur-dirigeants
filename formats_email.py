@@ -17,7 +17,7 @@ Règles de confiance (recalculées à chaque apprentissage) :
 Seul un domaine FIABLE produit une adresse.
 
 Jamais d'apprentissage à partir d'une adresse déduite par le format (pas d'auto-renforcement).
-Les adresses Pipedrive d'un domaine déjà dans la graine ne sont pas recomptées (la graine vient de Pipedrive).
+Les adresses du CRM d'un domaine déjà dans la graine ne sont pas recomptées (la graine vient de l'ancien CRM, migré dans HubSpot).
 """
 import asyncio, csv, json, os, re, unicodedata
 from collections import Counter
@@ -53,7 +53,8 @@ EXCLUS = {"equation-sie.com", "equation-sie.fr",
 
 CIVILITES = re.compile(r"^(monsieur|madame|mademoiselle|mlle|mme|mr|dr|me|m)\.?\s+", re.I)
 PARTICULES = {"de", "du", "des", "la", "le", "d", "van", "von", "der", "den", "da", "di", "del", "dos", "el", "ben", "ibn"}
-SOURCES = ("Pipedrive", "Kaspr", "Fullenrich", "PhantomBuster")
+CRM = ("HubSpot", "Pipedrive")      # « Pipedrive » : adresses apprises avant le passage à HubSpot (22/12/2026)
+SOURCES = CRM + ("Kaspr", "Fullenrich", "PhantomBuster")
 EXEMPLES_MAX = 40                                                   # adresses gardées par domaine (contre les doublons)
 
 REF: dict = {}                                                      # domaine -> règle
@@ -204,8 +205,8 @@ def apprendre(email: str, prenom: str, nom: str, source: str) -> str:
     e = REF.get(dom)
     if e and email in e["exemples"]:
         return ""                                                   # déjà comptée
-    if source == "Pipedrive" and dom in GRAINE:
-        return ""                                                   # la graine vient déjà de Pipedrive
+    if source in CRM and dom in GRAINE:
+        return ""                                                   # la graine vient déjà du CRM
     fmts = formats_de(local, prenom, nom)
     if not fmts:
         return ""
@@ -224,7 +225,7 @@ def apprendre(email: str, prenom: str, nom: str, source: str) -> str:
 
 
 def apprendre_nom_complet(email: str, nom_complet: str, source: str) -> str:
-    """Contacts Pipedrive : seul le nom complet est connu ; on essaie chaque découpage prénom / nom."""
+    """Contacts du CRM : seul le nom complet est connu ; on essaie chaque découpage prénom / nom."""
     for p, n in compose_nom_complet(nom_complet):
         if formats_de(str(email or "").split("@")[0], p, n):
             return apprendre(email, p, n, source)
@@ -326,7 +327,7 @@ async def charger():
 def _props(dom: str) -> dict:
     e, r = REF[dom], regle(dom) or {}
     txt = lambda s: [{"text": {"content": s[:1900]}}]
-    src = e["source"] if e["source"] in SOURCES else next(iter(e.get("sources") or []), "Pipedrive")
+    src = e["source"] if e["source"] in SOURCES else next(iter(e.get("sources") or []), "HubSpot")
     return {"Domaine": {"title": txt(dom)},
             "Format": {"select": {"name": r["format"]} if r.get("format") else None},
             "Confiance": {"select": {"name": r["confiance"]} if r.get("confiance") else None},

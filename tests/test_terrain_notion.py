@@ -24,7 +24,7 @@ def test_appariement():
     t, c = T.apparier("Kearney", "", TERRAIN, v3.ressemblance)
     assert t["adresse"] == "8 rue Lamennais" and c == "nom"
     t, c = T.apparier("Hermès", "4242", TERRAIN, v3.ressemblance)
-    assert c == "ID Pipedrive"
+    assert c == "identifiant"
     t, c = T.apparier("Sweet", "", TERRAIN, v3.ressemblance)
     assert t is None and "plusieurs adresses" in c
     assert T.apparier("Splio", "", TERRAIN, v3.ressemblance) == (None, "absente de Prospection terrain")

@@ -125,7 +125,7 @@ input.sel{width:17px;height:17px;margin:0 8px 0 0;vertical-align:-3px;cursor:poi
   <div>
     <div class="eyebrow">Equation SIE · Enrichisseur v3</div>
     <h1>Nouveaux contacts</h1>
-    <p class="sub">Les dirigeants trouvés par l'enrichisseur et absents du CRM. Complétez ou corrigez e-mail, téléphone, fonction, rôle et LinkedIn, puis validez : ils partent dans Pipedrive au prochain envoi. Connecté : <b>{{QUI}}</b>. <span id="perimetre">Vous voyez les sociétés relevées à votre prénom et celles que vous avez lancées.</span> <a class="deco" href="/v3/validation" style="font-weight:700">➜ Valider mes sociétés en entier (SIREN, LinkedIn, contacts Pipedrive)</a> · <a class="deco" href="/">Accueil</a> · <a class="deco" href="/v3/lancer">Lancer un enrichissement</a> · <a class="deco" href="/v3/deconnexion">Se déconnecter</a></p>
+    <p class="sub">Les dirigeants trouvés par l'enrichisseur et absents du CRM. Complétez ou corrigez e-mail, téléphone, fonction, rôle et LinkedIn, puis validez : ils partent dans HubSpot au prochain envoi. Connecté : <b>{{QUI}}</b>. <span id="perimetre">Vous voyez les sociétés relevées à votre prénom et celles que vous avez lancées.</span> <a class="deco" href="/v3/validation" style="font-weight:700">➜ Valider mes sociétés en entier (SIREN, LinkedIn, contacts HubSpot)</a> · <a class="deco" href="/">Accueil</a> · <a class="deco" href="/v3/lancer">Lancer un enrichissement</a> · <a class="deco" href="/v3/deconnexion">Se déconnecter</a></p>
   </div>
 </div></div>
 
@@ -259,14 +259,14 @@ function selectRole(x, roles) {
 function lienLi(url, nom, societe) {
   if (url) return `<a class="lien-li" href="${esc(url)}" target="_blank" rel="noopener">ouvrir ↗</a>`;
   const q = encodeURIComponent([nom, societe].filter(Boolean).join(" "));
-  return `<a class="lien-li" href="https://www.linkedin.com/search/results/people/?keywords=${q}" target="_blank" rel="noopener" title="Profil absent de Pipedrive : recherche sur LinkedIn">chercher ↗</a>`;
+  return `<a class="lien-li" href="https://www.linkedin.com/search/results/people/?keywords=${q}" target="_blank" rel="noopener" title="Profil absent de HubSpot : recherche sur LinkedIn">chercher ↗</a>`;
 }
 function ligneSaisie(x, i, roles, finDeLigne, societe) {
   const cls = x.etat === "prêt pour HubSpot" ? "pret" : x.etat === "écarté" ? "ecarte" : "";
   return `<tr id="l${i}" class="${cls}">
     <td><input type="checkbox" class="sel" data-sel="${i}" aria-label="Sélectionner ${esc(x.nom_complet)}"><b>${esc(x.nom_complet)}</b>${lienLi(x.linkedin, x.nom_complet, (INFO && INFO.nom) || "")}
       <div style="margin-top:4px">${champ(x, "linkedin")}</div>
-      ${x.ailleurs && x.ailleurs.id ? `<small>Déjà dans Pipedrive chez <b>${esc(x.ailleurs.org_nom)}</b> (fiche ${esc(x.ailleurs.id)})</small>` : ""}
+      ${x.ailleurs && x.ailleurs.id ? `<small>Déjà dans HubSpot chez <b>${esc(x.ailleurs.org_nom)}</b> (fiche ${esc(x.ailleurs.id)})</small>` : ""}
       ${x.autres_societes && x.autres_societes.length ? `<small>Aussi dirigeant de : ${esc(x.autres_societes.join(", "))}</small>` : ""}
       ${x.lieu ? `<small>${esc(x.lieu)}</small>` : ""}</td>
     <td>${champ(x, "fonction")}</td>
@@ -355,14 +355,14 @@ function dessiner() {
     <h3>Nouveaux contacts <span class="pill">${s.nouveaux.length}</span></h3>
     <div id="nouveaux">${s.nouveaux.length ? tableSaisie(s.nouveaux, s.roles, finNegos, "Décision") : `<p class="msg">Aucun nouveau contact.${s.pourquoi_aucun ? `<br><b>Pourquoi :</b> ${esc(s.pourquoi_aucun)}` : ""}</p>`}</div>
     <p class="note">Complétez ou corrigez librement (e-mail ou téléphone trouvé ailleurs, fonction, rôle, LinkedIn), puis « Valider ». « Enregistrer » garde vos saisies sans décider.
-      Un contact déjà dans Pipedrive ailleurs : vous dites s'il faut l'ajouter, Marie ou Michel décident ensuite s'il change de société.</p>
+      Un contact déjà dans HubSpot ailleurs : vous dites s'il faut l'ajouter, Marie ou Michel décident ensuite s'il change de société.</p>
     <h3>Déjà au CRM <span class="pill">${s.crm.length}</span></h3>
     ${s.crm.length ? `<div class="tab-wrap"><table class="ro saisie"><thead><tr><th>Contact et LinkedIn</th><th>Fonction</th><th>Rôle</th><th>E-mail</th><th>Téléphone</th><th>Contrôle</th></tr></thead><tbody>
       ${s.crm.map(x => `<tr><td><b style="color:var(--ink)">${esc(x.nom_complet)}</b>${x.linkedin ? `<small><a href="${esc(x.linkedin)}" target="_blank" rel="noopener">${esc(x.linkedin.replace(/^https?:\/\/(www\.)?/, ""))}</a></small>` : "<small>pas de LinkedIn</small>"}</td>
         <td>${esc(x.fonction || "—")}</td><td>${esc(x.role || "—")}</td><td>${esc(x.email || "—")}</td><td>${esc(x.telephone || "—")}</td>
         <td>${esc(x.statut || "non contrôlé")}<small>${esc(x.detail)}</small></td></tr>`).join("")}
       </tbody></table></div><p class="note">Lecture seule : les contacts déjà au CRM sont gérés par Marie et Michel.</p>` : `<p class="msg">Aucun contact rattaché à cette société dans le CRM.</p>`}
-    <p class="note">« Valider » met le contact en attente d'envoi : il part dans Pipedrive au prochain « Envoyer dans Pipedrive » de l'écran administrateur.</p>`;
+    <p class="note">« Valider » met le contact en attente d'envoi : il part dans HubSpot au prochain « Envoyer dans HubSpot » de l'écran administrateur.</p>`;
   brancher(); brancherLot(INFO.nouveaux, INFO.roles, finNegos, apresNegos);
 }
 charger();

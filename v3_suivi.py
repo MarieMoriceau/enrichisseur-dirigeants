@@ -226,7 +226,7 @@ async def envoyer_resultat(job: dict, excel: bytes | None, nom_fichier: str, exc
         if job.get("erreur"):
             l += ["", f"Erreur : {job['erreur']}"]
         l += ["", ("Pour mémoire, " + version[0].lower() + version[1:]) if a_valider else version,
-              "Rien n'a été modifié dans Pipedrive ni dans HubSpot.", "", "L'enrichisseur v3"]
+              "Rien n'a été modifié dans HubSpot.", "", "L'enrichisseur v3"]
         return "\n".join(l)
     def corps_nego():
         """Mail des négos : court, sans jargon, le lien de validation d'abord ; l'Excel n'est plus joint (lien discret)."""

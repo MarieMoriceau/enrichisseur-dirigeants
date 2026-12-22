@@ -4,8 +4,8 @@ Enrichisseur v3 — rattrapage du contrôle des contacts CRM pour les sociétés
 Pour les sociétés traitées en « Sociétés + dirigeants » ou « Tout » avant l'ajout de l'étape 4b
 (ou dont des contacts « à vérifier » n'ont pas encore eu leur profil LinkedIn lu) :
   1. relit les dirigeants Sales Navigator gardés dans la mémoire Notion
-  2. récupère les contacts Pipedrive de la société et les rapproche → « toujours là » / « à vérifier »,
-     et cherche les nouveaux dirigeants dans tout Pipedrive (déjà fichés chez une autre société → à rattacher)
+  2. récupère les contacts HubSpot de la société et les rapproche → « toujours là » / « à vérifier »,
+     et cherche les nouveaux dirigeants dans tout HubSpot (déjà fichés chez une autre société → à rattacher)
   3. lit les profils LinkedIn des « à vérifier » (phantom Profile Scraper, PROFILS_MAX au plus) → « probablement parti »
 Aucun crédit Kaspr / Fullenrich, pas de Sales Navigator.
 
@@ -37,7 +37,7 @@ def _journal(msg: str):
 
 
 def corrections_li(decisions_txt: str) -> dict:
-    """URL LinkedIn saisies par l'admin sur les contacts CRM : {id personne Pipedrive: URL}."""
+    """URL LinkedIn saisies par l'admin sur les contacts CRM : {id du contact: URL}."""
     try:
         dec = json.loads(decisions_txt) if decisions_txt else []
     except ValueError:
@@ -48,7 +48,7 @@ def corrections_li(decisions_txt: str) -> dict:
 def a_rattraper(data: dict) -> bool:
     """Contrôle jamais fait, ou des « à vérifier » dont le profil LinkedIn n'a pas encore été lu (si le phantom est branché)."""
     if not str(data.get("id") or "").isdigit():
-        return False                                   # pas d'ID Pipedrive : rien à contrôler
+        return False                                   # pas d'ID CRM : rien à contrôler
     if "contacts_crm" not in data:
         return True
     corr = data.get("_corrections_li") or {}
@@ -56,7 +56,7 @@ def a_rattraper(data: dict) -> bool:
                              for p in data["contacts_crm"]):
         return True                                    # URL ajoutée à la main depuis le dernier passage
     if any(not d.get("dans_pipedrive") and "ailleurs_crm" not in d for d in data.get("dirigeants", [])):
-        return True                                    # nouveaux dirigeants pas encore cherchés dans tout Pipedrive
+        return True                                    # nouveaux dirigeants pas encore cherchés dans tout HubSpot
     return bool(LI.PB_PROFILS) and any(LI.profil_a_lire(p) for p in data["contacts_crm"])
 
 
@@ -185,11 +185,11 @@ async def excel(req: Request):
     for l in [f"Rattrapage du contrôle des contacts CRM ({ETAT['mode']})", ETAT["fini"],
               "Essai à blanc : rien n'a été écrit dans Notion." if ETAT["mode"] == "essai à blanc" else "Passage réel : la mémoire Notion a été mise à jour.",
               "probablement parti : le profil LinkedIn montre un autre employeur",
-              "à vérifier : absent des dirigeants Sales Navigator (profil non lu, ou pas d'URL LinkedIn dans Pipedrive)",
+              "à vérifier : absent des dirigeants Sales Navigator (profil non lu, ou pas d'URL LinkedIn dans HubSpot)",
               "toujours là : présent dans Sales Navigator, ou profil LinkedIn chez la société", "", "Journal :"] + ETAT["journal"]:
         ws.append([l])
     ordre = {"probablement parti": 0, "à vérifier": 1, "toujours là": 2}
-    feuille(wb, "Contacts CRM", ["ID Pipedrive société", "Société", "ID personne", "Nom", "Fonction CRM", "E-mail CRM", "LinkedIn",
+    feuille(wb, "Contacts CRM", ["ID société CRM", "Société", "ID personne", "Nom", "Fonction CRM", "E-mail CRM", "LinkedIn",
                                  "Statut", "Détail"], sorted(ETAT["lignes"], key=lambda l: (ordre.get(l[7], 3), l[1])))
     b = io.BytesIO()
     wb.save(b)
@@ -198,7 +198,7 @@ async def excel(req: Request):
                              media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-# ───────── contacts Pipedrive jamais lus (société sans page LinkedIn, avant le 26/10) ─────────
+# ───────── contacts HubSpot jamais lus (société sans page LinkedIn, avant le 26/10) ─────────
 # Tout se fait en tâche de fond (analyse de ~600 fiches Notion : trop long pour une seule requête web) ;
 # rappeler l'adresse pour voir où on en est.
 MANQUANTS = {"actif": False, "phase": "", "analysees": 0, "total": 0, "a_lire": None, "exemples": [], "fait": 0, "ok": 0,
@@ -238,7 +238,7 @@ async def _tache_manquants(confirmer: bool):
         if not confirmer:
             MANQUANTS["phase"] = "essai à blanc terminé : rien n'a été écrit"
             return
-        MANQUANTS["phase"] = "lecture Pipedrive et enregistrement"
+        MANQUANTS["phase"] = "lecture HubSpot et enregistrement"
         async with httpx.AsyncClient(timeout=30) as c:
             for s, data in cibles:
                 try:
@@ -260,9 +260,9 @@ async def _tache_manquants(confirmer: bool):
 
 @router.get("/v3/validation/api/contacts-crm-manquants")
 async def contacts_crm_manquants(req: Request, confirmer: int = 0):
-    """Admin. Sociétés avec une fiche Pipedrive dont les contacts n'ont jamais été lus (pas de page LinkedIn trouvée).
-    Sans &confirmer=1 : essai à blanc (analyse seulement). Avec : lit leurs contacts dans Pipedrive (doublons compris)
-    et les enregistre. Pipedrive seulement : aucun phantom, aucun crédit LinkedIn. En tâche de fond : rappeler l'adresse."""
+    """Admin. Sociétés avec une fiche CRM dont les contacts n'ont jamais été lus (pas de page LinkedIn trouvée).
+    Sans &confirmer=1 : essai à blanc (analyse seulement). Avec : lit leurs contacts dans HubSpot (doublons compris)
+    et les enregistre. HubSpot seulement : aucun phantom, aucun crédit LinkedIn. En tâche de fond : rappeler l'adresse."""
     if (x := VALID._refus(req, "admin")):
         return x
     etat = {k: v for k, v in MANQUANTS.items() if not k.startswith("_")}
@@ -276,7 +276,7 @@ async def contacts_crm_manquants(req: Request, confirmer: int = 0):
 
 
 # ───────── e-mails Fullenrich manqués (envoi refusé « Too many data » avant le 27/10) ─────────
-# Mêmes contacts que le run aurait envoyés : rôles 1 à 5, 4 premiers par société, absents de Pipedrive, sans e-mail,
+# Mêmes contacts que le run aurait envoyés : rôles 1 à 5, 4 premiers par société, absents de HubSpot, sans e-mail,
 # société avec un domaine. Un contact déjà tenté par ce rattrapage n'est jamais renvoyé (crédits).
 FULLENRICH = {"actif": False, "phase": "", "lancement": "", "mode": "", "societes": 0, "contacts": 0, "trouves": 0,
               "ecrites": 0, "echecs": [], "exemples": [], "_cibles": [], "_quand": 0.0, "_lignes": []}
@@ -533,7 +533,7 @@ async def fullenrich_rattrapage_excel(req: Request, lancement: str = ""):
         FULLENRICH["_lignes"] = await _lignes_depuis_notion(lancements)
         FULLENRICH["mode"] = FULLENRICH["mode"] or "écriture"
     wb = Workbook(); wb.remove(wb.active)
-    feuille(wb, "Contacts Fullenrich", ["ID Pipedrive", "Société", "Domaine", "Prénom", "Nom", "Fonction", "Rôle", "LinkedIn",
+    feuille(wb, "Contacts Fullenrich", ["ID CRM", "Société", "Domaine", "Prénom", "Nom", "Fonction", "Rôle", "LinkedIn",
                                         "E-mail trouvé"], FULLENRICH["_lignes"])
     b = io.BytesIO(); wb.save(b)
     nom = f"rattrapage_fullenrich_{'essai' if FULLENRICH['mode'] == 'essai à blanc' else 'reel'}_{datetime.now(timezone.utc):%Y%m%d_%H%M}.xlsx"
