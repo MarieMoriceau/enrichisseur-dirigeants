@@ -49,7 +49,7 @@ def test_apercu_n_ecrit_rien_et_montre_les_differences(monkeypatch):
     assert v["par_type"] == {"hs_soc_maj": 1, "hs_contact_creer": 1, "hs_contact_maj": 1, "hs_soc_creer": 1, "hs_parti": 1}
     bot = next(d for d in v["detail"] if d["libelle"] == "Botify")
     assert bot["avant"]["Site"] == "botify.fr" and bot["apres"]["Site"] == "botify.com" and bot["apres"]["Site web"] == "botify.com"
-    assert bot["apres"]["Rue"] == "22 Rue Royale" and bot["apres"]["Base quali"] == "true" and "Nom" not in bot["apres"]   # nom jamais réécrit
+    assert bot["apres"]["Rue"] == "22 Rue Royale" and bot["apres"]["Base quali"] == "YES" and "Nom" not in bot["apres"]   # nom jamais réécrit
     assert [s["libelle"] for s in v["suppressions"]] == ["Wojo"] and v["conflits"] == []
 
 

@@ -585,8 +585,9 @@ def sorte(op: dict) -> str:
 def _avant_apres_fiche(op: dict) -> tuple:
     p, change = HS.props(op.get("avant")), op.get("change") or {}
     lib = lambda k: LIBELLES.get(k, k)
-    avant = {lib(k): p.get(k, "") or "(vide)" for k in change} if op.get("cible") else {}
-    apres = {lib(k): v if v != "" else "(vidé)" for k, v in change.items()}
+    clair = lambda k, v: HS.BASE_QUALI.get(v, v) if k == "base_quali" else v        # « YES » plutôt que « true »
+    avant = {lib(k): clair(k, p.get(k, "")) or "(vide)" for k in change} if op.get("cible") else {}
+    apres = {lib(k): clair(k, v) if v != "" else "(vidé)" for k, v in change.items()}
     if op.get("rattacher"):
         apres["Société associée"] = op["societe"]["nom"] + (" (en plus des autres)" if op.get("mode") == "ajouter" else "")
     if op.get("retirer"):
